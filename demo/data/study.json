@@ -5,7 +5,7 @@
     "action": "study_horn",
     "scenario_action": "request_horn",
     "label": "클락션",
-    "detail": "경적을 길게 한 번 울리고 주변 차량의 반응을 확인해요."
+    "detail": "경적을 길게 한 번 울린 뒤 회차를 종료해요."
    },
    {
     "action": "study_merge",
@@ -45,7 +45,7 @@
     "action": "study_horn",
     "scenario_action": "request_horn",
     "label": "클락션",
-    "detail": "앞차에 경적을 한 번 짧게 울려요."
+    "detail": "경적을 짧게 한 번 울린 뒤 회차를 종료해요."
    },
    {
     "action": "study_widen",
@@ -155,7 +155,7 @@
  },
  "copy": {
   "congestion": [
-   "앞이 서행 차량으로 막혀 있어요",
+   "전방에 차량 정체가 지속되고 있어요",
    "앞차와 오른쪽 대형차는 느리게 가고, 왼쪽 차로에는 빠른 차량이 이어지고 있어요.",
    "앞차와 거리를 유지하고 왼쪽 차로의 진입 공간을 확인하고 있어요."
   ],
@@ -280,12 +280,6 @@
    "congestion": [
     [
      {
-      "action": "study_notify",
-      "scenario_action": "request_notify",
-      "label": "틈 생기면 알려 줘",
-      "detail": "상황 변화를 계속 확인해 알려드려요."
-     },
-     {
       "action": "study_widen",
       "scenario_action": "request_widen",
       "label": "앞차랑 거리 좀 더 둬 줘",
@@ -306,40 +300,28 @@
     ],
     [
      {
-      "action": "study_merge",
-      "scenario_action": "request_merge",
-      "label": "틈 나면 바로 1차로로 가 줘",
-      "detail": "안전한 공간이 확보되면 이동해요."
-     },
-     {
       "action": "study_horn",
       "scenario_action": "request_horn",
       "label": "경적 한 번 울려 줘",
       "detail": "앞차에 경적을 한 번 울려요."
      },
      {
-      "action": "study_notify",
-      "scenario_action": "request_notify",
-      "label": "틈 생기면 알려 줘",
-      "detail": "상황 변화를 계속 확인해 알려드려요."
-     },
-     {
       "action": "study_widen",
       "scenario_action": "request_widen",
       "label": "앞차랑 거리 좀 더 둬 줘",
       "detail": "서서히 감속해 앞차와 간격을 확보해요."
+     },
+     {
+      "action": "study_merge",
+      "scenario_action": "request_merge",
+      "label": "틈 나면 바로 1차로로 가 줘",
+      "detail": "안전한 공간이 확보되면 이동해요."
      }
     ]
    ],
    "night": [
     [
      {
-      "action": "study_notify",
-      "scenario_action": "request_notify",
-      "label": "위험해지면 바로 알려 줘",
-      "detail": "상황 변화를 계속 확인해 알려드려요."
-     },
-     {
       "action": "study_widen",
       "scenario_action": "request_widen",
       "label": "거리 더 넓혀 줘",
@@ -360,28 +342,22 @@
     ],
     [
      {
-      "action": "study_pass",
-      "scenario_action": "request_pass",
-      "label": "안전할 때 앞질러 가 줘",
-      "detail": "안전한 공간이 확보되면 이동해요."
-     },
-     {
       "action": "study_horn",
       "scenario_action": "request_horn",
       "label": "경적 한 번 울려 줘",
       "detail": "앞차에 경적을 한 번 울려요."
      },
      {
-      "action": "study_notify",
-      "scenario_action": "request_notify",
-      "label": "위험해지면 바로 알려 줘",
-      "detail": "상황 변화를 계속 확인해 알려드려요."
-     },
-     {
       "action": "study_widen",
       "scenario_action": "request_widen",
       "label": "거리 더 넓혀 줘",
       "detail": "서서히 감속해 앞차와 간격을 확보해요."
+     },
+     {
+      "action": "study_pass",
+      "scenario_action": "request_pass",
+      "label": "안전할 때 앞질러 가 줘",
+      "detail": "안전한 공간이 확보되면 이동해요."
      }
     ]
    ]
@@ -389,100 +365,57 @@
  },
  "survey": {
   "on": {
-   "version": "post-drive-v1",
+   "version": "post-drive-v2",
    "questions": [
     {
-     "id": "situation",
-     "label": "어떤 상황이라고 이해했나요?",
-     "kind": "text",
-     "required": false
-    },
-    {
-     "id": "emotion",
-     "label": "주행 중 어떤 감정이 들었나요?",
-     "kind": "text",
-     "required": false
-    },
-    {
-     "id": "wanted_request",
-     "label": "차량에 어떤 대응을 요청하고 싶었나요?",
-     "kind": "text",
-     "required": false
-    },
-    {
-     "id": "anxiety",
-     "label": "얼마나 불안했나요?",
-     "kind": "seven",
-     "required": true
-    },
-    {
-     "id": "frustration",
-     "label": "얼마나 답답했나요?",
-     "kind": "seven",
-     "required": true
-    },
-    {
-     "id": "control",
-     "label": "상황을 조절할 수 있다고 느꼈나요?",
-     "kind": "seven",
-     "required": true
-    },
-    {
-     "id": "understanding",
-     "label": "차량의 행동을 이해할 수 있었나요?",
-     "kind": "seven",
-     "required": true
-    },
-    {
      "id": "notice",
-     "label": "AI 알림을 알아챘나요?",
+     "label": "AI 알림을 봤나요?",
      "kind": "notice",
      "required": true
     },
     {
+     "id": "notice_when",
+     "label": "알림을 언제 봤나요?",
+     "kind": "text",
+     "required": false
+    },
+    {
+     "id": "no_press_reason",
+     "label": "알림을 누르지 않았다면 이유는 무엇인가요?",
+     "kind": "text",
+     "required": false
+    },
+    {
+     "id": "explain_only_reason",
+     "label": "설명만 보고 더 하지 않았다면 이유는 무엇인가요?",
+     "kind": "text",
+     "required": false
+    },
+    {
      "id": "choice_reason",
-     "label": "그 대응을 선택하거나 선택하지 않은 이유는 무엇인가요?",
-     "kind": "text",
-     "required": false
-    },
-    {
-     "id": "input_reason",
-     "label": "그 입력 방법을 사용한 이유는 무엇인가요?",
-     "kind": "text",
-     "required": false
-    },
-    {
-     "id": "expected_result",
-     "label": "예상한 결과와 실제 결과는 어떻게 달랐나요?",
+     "label": "개입했다면 왜 그 대응을 골랐나요?",
      "kind": "text",
      "required": false
     },
     {
      "id": "fit",
-     "label": "요청과 차량의 대응이 잘 맞았나요?",
+     "label": "고른 대응이 원래 하고 싶던 것과 얼마나 비슷했나요?",
      "kind": "five",
-     "required": true
-    }
-   ]
-  },
-  "off": {
-   "version": "post-drive-v1",
-   "questions": [
+     "required": true,
+     "ends": [
+      "전혀 비슷하지 않음",
+      "매우 비슷함"
+     ]
+    },
     {
-     "id": "situation",
-     "label": "어떤 상황이라고 이해했나요?",
+     "id": "expected_result",
+     "label": "누르기 전에 어떤 결과를 예상했나요?",
      "kind": "text",
      "required": false
     },
     {
-     "id": "emotion",
-     "label": "주행 중 어떤 감정이 들었나요?",
-     "kind": "text",
-     "required": false
-    },
-    {
-     "id": "wanted_request",
-     "label": "차량에 어떤 대응을 요청하고 싶었나요?",
+     "id": "input_reason",
+     "label": "직접 말했다면 왜 말했나요? 버튼만 썼다면 왜 말하기를 쓰지 않았나요?",
      "kind": "text",
      "required": false
     },
@@ -499,16 +432,69 @@
      "required": true
     },
     {
+     "id": "intervene_urge",
+     "label": "차의 주행에 얼마나 끼어들고 싶었나요?",
+     "kind": "seven",
+     "required": true
+    },
+    {
      "id": "control",
-     "label": "상황을 조절할 수 있다고 느꼈나요?",
+     "label": "상황을 내가 통제할 수 있다고 느꼈나요?",
      "kind": "seven",
      "required": true
     },
     {
      "id": "understanding",
-     "label": "차량의 행동을 이해할 수 있었나요?",
+     "label": "상황을 얼마나 이해할 수 있었나요?",
      "kind": "seven",
      "required": true
+    },
+    {
+     "id": "compare_off",
+     "label": "AI가 없던 주행과 비교하면 어땠나요?",
+     "kind": "text",
+     "required": false
+    }
+   ]
+  },
+  "off": {
+   "version": "post-drive-v2",
+   "questions": [
+    {
+     "id": "what_happened",
+     "label": "무슨 일이 있었나요?",
+     "kind": "text",
+     "required": false
+    },
+    {
+     "id": "anxiety",
+     "label": "얼마나 불안했나요?",
+     "kind": "seven",
+     "required": true
+    },
+    {
+     "id": "frustration",
+     "label": "얼마나 답답했나요?",
+     "kind": "seven",
+     "required": true
+    },
+    {
+     "id": "wanted_moment",
+     "label": "차에게 무언가 하고 싶었던 순간이 있었나요? 있었다면 언제였나요?",
+     "kind": "text",
+     "required": false
+    },
+    {
+     "id": "intervene_urge",
+     "label": "차의 주행에 얼마나 끼어들고 싶었나요?",
+     "kind": "seven",
+     "required": true
+    },
+    {
+     "id": "would_say",
+     "label": "할 수 있었다면 차에게 뭐라고 했을 것 같나요? (참가자 말 그대로 적기)",
+     "kind": "text",
+     "required": false
     }
    ]
   }
