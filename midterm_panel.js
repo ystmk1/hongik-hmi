@@ -38,7 +38,7 @@ right.append($('research-direct-done'),$('research-options-open'),$('research-op
 right.insertAdjacentHTML('beforeend','<button id="research-maintain" type="button">그냥 둘게요</button>');right.append($('research-confirmation'));
 // A chosen option waits three seconds before it runs, with one tap to undo (no extra confirm dialog).
 right.querySelector('#research-maintain').insertAdjacentHTML('afterend','<div id="choice-countdown" hidden role="status" aria-live="polite"><i class="cc-bar" aria-hidden="true"></i><span class="cc-copy"><b id="cc-num">3</b>초 뒤에 실행해요</span><button type="button" id="cc-undo">취소</button></div>');
-right.insertAdjacentHTML('beforeend','<div id="research-countdown" hidden><p id="research-request-name"></p><strong id="research-countdown-number">3</strong><p>초 뒤 실행합니다</p><button id="research-pending-cancel" type="button">요청 취소</button></div><button id="research-repeat" type="button" hidden>한 번 더</button>');
+right.insertAdjacentHTML('beforeend','<div id="research-countdown" hidden><small id="research-countdown-label">곧 실행할 요청</small><p id="research-request-name"></p><p id="research-request-detail"></p><strong id="research-countdown-number">3</strong><p id="research-countdown-unit">초 뒤에 실행해요</p><i id="countdown-bar" aria-hidden="true"><b></b></i><button id="research-pending-cancel" type="button">요청 취소</button></div><button id="research-repeat" type="button" hidden>한 번 더</button>');
 right.insertAdjacentHTML('afterbegin','<section id="research-maneuver-progress" hidden role="status" aria-live="polite"><span class="maneuver-spinner" aria-hidden="true"></span><strong id="maneuver-title"></strong><p id="maneuver-detail"></p></section>');
 content.replaceChildren(left,right);
 root.insertAdjacentHTML('beforeend','<button id="research-fixed-help" class="midterm-fixed" type="button">도움 요청</button><button id="research-fixed-stop" class="midterm-fixed" type="button">정차 요청</button>');
@@ -203,7 +203,7 @@ function render(){
   for(const [id,text] of [['maneuver-title',title],['maneuver-detail',detail]]){const value=window.HongikLocale?.t?.(text)||text;if($(id).textContent!==value)$(id).textContent=value}
   progress.dataset.phase=study.phase;progress.dataset.moving=String(Boolean(study.lane_started));
  }
- const requested=(event.options||[]).find(o=>o.action==='study_'+study.action);$('research-request-name').textContent=requested?.label||(study.action==='support'?'도움 요청':study.action==='safe_stop'?'정차 요청':'');const queued=study.phase==='queued';$('research-countdown').hidden=!queued;$('research-countdown-number').textContent=Math.max(1,Math.ceil(study.countdown_s||0));$('research-repeat').hidden=!study.repeatable;
+ const requested=(event.options||[]).find(o=>o.action==='study_'+study.action);$('research-request-name').textContent=requested?.label||(study.action==='support'?'도움 요청':study.action==='safe_stop'?'정차 요청':'');$('research-request-detail').textContent=requested?.detail||'';const queued=study.phase==='queued';$('research-countdown').hidden=!queued;$('research-countdown-number').textContent=Math.max(1,Math.ceil(study.countdown_s||0));$('research-repeat').hidden=!study.repeatable;
  const inspecting=study.action==='inspect'&&['applying','observing'].includes(study.phase)&&!dialog.hidden;
  $('research-inspect-view').hidden=!inspecting;if(inspecting){drawSurroundings();if(!viewAcknowledged){viewAcknowledged=true;post('study_view_opened').catch(()=>{viewAcknowledged=false})}}
  $('research-result-frame').hidden=inspecting||!['observing','complete'].includes(study.phase)||dialog.hidden;
@@ -519,7 +519,7 @@ function panel(){
  // 06-1: ring around the countdown; 05-3: preview of what will happen
  const cd=$('research-countdown');
  if(cd&&!$('countdown-ring')){const num=$('research-countdown-number');const wrap=document.createElement('div');wrap.id='countdown-ring';wrap.innerHTML='<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="track"/><circle cx="60" cy="60" r="52" class="bar"/></svg>';num.before(wrap);wrap.append(num)}
- if(phaseNow==='queued'){const c=Number(st.countdown_s)||0;if(lastPhase!=='queued'||c>ringTotal)ringTotal=Math.max(c,1);const bar=document.querySelector('#countdown-ring .bar');if(bar){const L=2*Math.PI*52;bar.style.strokeDasharray=L;bar.style.strokeDashoffset=L*(1-Math.min(1,c/ringTotal))}}
+ if(phaseNow==='queued'){const c=Number(st.countdown_s)||0;if(lastPhase!=='queued'||c>ringTotal)ringTotal=Math.max(c,1);const bar=document.querySelector('#countdown-ring .bar');if(bar){const L=2*Math.PI*52;bar.style.strokeDasharray=L;bar.style.strokeDashoffset=L*(1-Math.min(1,c/ringTotal))}const fill=document.querySelector('#countdown-bar b');if(fill)fill.style.width=Math.min(100,c/ringTotal*100)+'%'}
  const pv=addOnce('request-preview','<figure id="request-preview"><svg viewBox="0 0 320 120" aria-hidden="true"></svg><figcaption></figcaption></figure>',n=>$('research-countdown')?.append(n));
  const key=String(st.action||'').replace(/^study_/,'');if(pv.dataset.key!==key){pv.dataset.key=key;drawPreview(pv,key,profile)}
  // 07-2: name what "once more" repeats
@@ -594,7 +594,7 @@ $('sc-open').onclick=open;$('pane-open').onclick=open;
 help.onclick=()=>$('research-fixed-help')?.click();
 // Pull-over request asks once before it runs (one tap was too easy to trigger by accident).
 const stopAsk=document.createElement('dialog');stopAsk.id='stop-confirm';stopAsk.setAttribute('aria-labelledby','stop-confirm-title');
-stopAsk.innerHTML='<h2 id="stop-confirm-title">길가에 정차할까요?</h2><p>정차할 공간을 확인한 뒤 서서히 멈춰요.</p><div class="stop-actions"><button type="button" id="stop-cancel">취소</button><button type="button" id="stop-ok">정차하기</button></div>';
+stopAsk.innerHTML='<small class="stop-ask">정차할까요?</small><h2 id="stop-confirm-title">길가에 정차</h2><p>정차할 공간을 확인한 뒤 서서히 멈춰요</p><div class="stop-actions"><button type="button" id="stop-cancel">돌아갈게요</button><button type="button" id="stop-ok">정차할게요</button></div>';
 document.body.append(stopAsk);
 stop.onclick=()=>{if(stop.disabled||stopAsk.open)return;stopAsk.showModal();$('stop-cancel').focus()};
 $('stop-cancel').onclick=()=>stopAsk.close();

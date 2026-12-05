@@ -639,3 +639,47 @@ body.passenger-mode.docked #stop-confirm button{min-height:calc(84*var(--u));bor
 @keyframes stop-rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
 @keyframes stop-fade{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){#stop-confirm[open],#stop-confirm[open]::backdrop{animation:none}}
+
+/* New style screens (DRIVE Passenger Navigation, 2026-12): request countdown, pull-over confirm, post-drive survey.
+ * Same vocabulary as the confirm modal in Figma: #f5f5f7 card, small colored label, ExtraBold title,
+ * #3d6ae1 primary, flat gray secondary, rgba(0,0,0,.28) dim. */
+#research-countdown-label,#research-request-detail,#countdown-bar{display:none}
+body.passenger-mode.docked #research-countdown:not([hidden]):not(#_a){display:grid;grid-template-columns:auto 1fr;align-items:baseline;column-gap:calc(14*var(--u));margin:0;padding:calc(40*var(--u)) calc(42*var(--u)) calc(42*var(--u));border-radius:calc(17*var(--u));background:#f5f5f7;color:#1d1d1f;text-align:left}
+body.passenger-mode.docked #research-countdown>*:not(#_a){grid-column:1/-1;margin:0}
+body.passenger-mode.docked #research-countdown #research-countdown-label:not(#_a){display:block;margin:0 0 calc(20*var(--u));color:#0071e3;font-size:calc(18*var(--fu));font-weight:500;letter-spacing:-.01em}
+body.passenger-mode.docked #research-countdown #research-request-name:not(#_a){margin:0 0 calc(8*var(--u));color:#1d1d1f;font-size:calc(26*var(--fu));font-weight:800;letter-spacing:-.03em;line-height:1.3}
+body.passenger-mode.docked #research-countdown #research-request-detail:not(#_a){display:block!important;margin:0 0 calc(40*var(--u));color:#3a3a3c;font-size:calc(18*var(--fu));font-weight:500;line-height:1.5}
+body.passenger-mode.docked #research-countdown #research-request-detail:empty{display:none!important}
+body.passenger-mode.docked #research-countdown #countdown-ring:not(#_a){display:block!important;grid-column:1;position:static;width:auto;height:auto;margin:0}
+body.passenger-mode.docked #research-countdown #countdown-ring svg{display:none!important}
+body.passenger-mode.docked #research-countdown #research-countdown-number:not(#_a){position:static!important;display:block!important;color:#0071e3;font-size:calc(96*var(--fu));font-weight:800;line-height:1!important;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+body.passenger-mode.docked #research-countdown>p#research-countdown-unit:not(#_a){display:block!important;grid-column:2;color:#3a3a3c;font-size:calc(24*var(--fu));font-weight:600;letter-spacing:-.02em}
+body.passenger-mode.docked #research-countdown #countdown-bar:not(#_a){display:block;height:calc(8*var(--u));margin:calc(28*var(--u)) 0 calc(36*var(--u));overflow:hidden;border-radius:999px;background:#e3e3e6}
+body.passenger-mode.docked #countdown-bar b{display:block;width:100%;height:100%;border-radius:inherit;background:#3d6ae1;transition:width .25s linear}
+body.passenger-mode.docked #research-countdown #research-pending-cancel:not(#_a){min-height:calc(72*var(--u));padding:0;border:0;border-radius:calc(10*var(--u));background:#e8e8e8;color:#3a3a3c;font:600 calc(21*var(--fu)) Pretendard,Arial,sans-serif;cursor:pointer}
+body.passenger-mode.docked #research-countdown #research-pending-cancel:active{transform:scale(.99)}
+@media(prefers-reduced-motion:reduce){#countdown-bar b{transition:none}}
+
+body.passenger-mode.docked #choice-countdown:not([hidden]):not(#_a){background:#f5f5f7;border-radius:calc(17*var(--u));color:#1d1d1f}
+body.passenger-mode.docked #choice-countdown .cc-bar{background:rgba(61,106,225,.12)}
+body.passenger-mode.docked #choice-countdown .cc-copy b{color:#3d6ae1}
+body.passenger-mode.docked #cc-undo:not(#_a){border-radius:calc(10*var(--u));background:#e8e8e8;color:#3a3a3c;font-weight:600;box-shadow:none}
+
+#stop-confirm .stop-ask{display:block;margin:0 0 40px;color:#ff3b30;font-size:16px;font-weight:500}
+body.passenger-mode.docked #stop-confirm:not(#_a){width:calc(708*var(--u));padding:calc(40*var(--u)) calc(41*var(--u)) calc(41*var(--u));border-radius:calc(17*var(--u));background:#f5f5f7;box-shadow:none}
+body.passenger-mode.docked #stop-confirm::backdrop{background:rgba(0,0,0,.28);-webkit-backdrop-filter:none;backdrop-filter:none}
+body.passenger-mode.docked #stop-confirm .stop-ask{margin:0 0 calc(64*var(--u));font-size:calc(18*var(--fu))}
+body.passenger-mode.docked #stop-confirm h2:not(#_a){margin:0 0 calc(8*var(--u));font-size:calc(26*var(--fu));font-weight:800;letter-spacing:-.03em}
+body.passenger-mode.docked #stop-confirm p:not(#_a){margin:0 0 calc(64*var(--u));color:#3a3a3c;font-size:calc(18*var(--fu));font-weight:500}
+body.passenger-mode.docked #stop-confirm .stop-actions:not(#_a){gap:calc(14*var(--u))}
+body.passenger-mode.docked #stop-confirm button:not(#_a){min-height:calc(72*var(--u));border-radius:calc(10*var(--u));font-size:calc(21*var(--fu));font-weight:600}
+body.passenger-mode.docked #stop-ok:not(#_a){order:-1;flex:2;background:#ff3b30;color:#fff}
+body.passenger-mode.docked #stop-cancel:not(#_a){flex:1;background:#d9d9d9;color:#5c5c60}
+#stop-confirm button:focus:not(:focus-visible){outline:none}
+
+body.passenger-mode.docked #post-drive-survey label:has(input[type=radio]):not(#_a){border-radius:calc(17*var(--u))}
+body.passenger-mode.docked #post-drive-survey label:has(input:checked):not(#_a){background:#3d6ae1}
+body.passenger-mode.docked #survey-progress b{background:#3d6ae1}
+body.passenger-mode.docked #post-drive-survey button:not(#_a){min-height:calc(72*var(--u));border-radius:calc(10*var(--u));background:#3d6ae1!important;font-size:calc(21*var(--fu));font-weight:600}
+body.passenger-mode.docked #post-drive-survey #survey-prev:not(#_a){min-width:calc(200*var(--u));padding:0 calc(40*var(--u));background:#e8e8e8!important;color:#3a3a3c!important}
+body.passenger-mode.docked #post-drive-survey textarea:not(#_a){border-radius:calc(17*var(--u))}
