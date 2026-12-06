@@ -255,6 +255,7 @@ async function choose(option){
  stopSpeech();
  const token=generation;busy=true;render();
  try{
+  if(undoing)await undoing;
   await post('study_choice',{choice:option.action});if(!isCurrent(token))return;
   selected=option;
   phase='confirm';$('research-confirm-copy').textContent=option.label+' 요청을 실행할까요? '+option.detail;
@@ -271,11 +272,12 @@ function startCountdown(option,token){
   countdown=null;phase='confirm';render();execute()};
  countdown.timer=setTimeout(tick,1000);render();
 }
-async function undoCountdown(){if(!countdown||busy)return;const left=countdown.left;clearTimeout(countdown.timer);countdown=null;phase='confirm';render();
- const token=generation;busy=true;render();
- try{await post('study_cancel',{choice:selected?.action,reason:'countdown_undo',remaining_s:left});if(isCurrent(token)){phase='options';selected=null}}
- catch(error){if(isCurrent(token)){phase='options';selected=null;showError(error)}}
- finally{if(isCurrent(token)){busy=false;render()}}
+// Undo goes straight back to the options in one render. The cancel is logged in the background,
+// so the panel never passes through the confirm or busy view while the request is in flight.
+let undoing=null;
+async function undoCountdown(){if(!countdown||busy)return;const left=countdown.left,choice=countdown.option.action,token=generation;clearTimeout(countdown.timer);countdown=null;phase='options';selected=null;render();
+ undoing=post('study_cancel',{choice,reason:'countdown_undo',remaining_s:left}).catch(error=>{if(isCurrent(token))showError(error)}).finally(()=>{undoing=null});
+ await undoing;
 }
 async function cancel(){
  if(busy)return;const token=generation;busy=true;render();
