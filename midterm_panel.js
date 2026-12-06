@@ -22,7 +22,7 @@ root.innerHTML=`<button id="research-launch" type="button" aria-label="홍익이
  <div id="research-confirmation" hidden><p id="research-confirm-copy"></p><div class="research-confirm-actions">
  <button id="research-back" type="button">선택 취소</button><button id="research-execute" type="button" class="research-primary">실행</button></div></div>
  </div></section>
- <section id="research-ending" hidden role="status" aria-live="polite"><small>홍익이</small><h2>주변 상황을 확인했어요</h2><p id="research-ending-message"></p><p id="research-ending-summary"></p><button id="research-ending-home" type="button">시나리오 선택으로</button></section>`;
+ <section id="research-ending" hidden role="status" aria-live="polite"><small>홍익이</small><h2>요청을 확인했어요</h2><p id="research-ending-message"></p><p id="research-ending-summary"></p><button id="research-ending-home" type="button">시나리오 선택으로</button></section>`;
 document.body.appendChild(root);
 const $=id=>document.getElementById(id),launch=$('research-launch'),dialog=$('research-dialog');
 let current=null,event=null,session=null,seen=null,unread=false,phase='options',selected=null,linkLive=false;
@@ -151,9 +151,9 @@ function render(){
  $('research-fixed-help').hidden=complete;$('research-fixed-stop').hidden=complete;
  $('research-ending-message').textContent=outcome.message||(complete?'주행이 끝났어요. 다른 상황을 선택할 수 있어요.':'');
  $('research-ending-summary').textContent=outcome.summary||'';
- $('research-ending').querySelector('h2').textContent=latestData?.nurec?.scenario?.completion_reason==='horn_audio_finished'?'주행 종료':'주변 상황을 확인했어요';
+ $('research-ending').querySelector('h2').textContent=latestData?.nurec?.scenario?.completion_reason==='horn_audio_finished'?'주행 종료':'요청을 확인했어요';
  const stages={applying:'요청한 대응을 진행하고 있어요',observing:'주변의 반응을 확인하고 있어요',stopping:'서서히 정차하고 있어요',complete:'주변 확인 완료'};
- $('research-title').textContent=event.title;
+ $('research-title').textContent=event.headline||event.title;
  $('research-description').textContent=event.situation||event.description;
  $('research-vehicle-action').textContent=event.vehicle_action||event.description;
  $('research-live-detail').textContent=event.live_detail||'';
@@ -190,7 +190,9 @@ function render(){
   }
  }
  $('research-maintain').hidden=!showOptions;
- for(const b of $('research-options').children)b.toggleAttribute('data-counting',Boolean(countdown)&&b.dataset.action===countdown.option.action);
+ const held=event.study?.phase==='queued'&&!countdown?'study_'+event.study.action:'';
+ for(const b of $('research-options').children){b.toggleAttribute('data-counting',Boolean(countdown)&&b.dataset.action===countdown.option.action);b.toggleAttribute('data-held',b.dataset.action===held);b.dataset.left=countdown&&b.dataset.action===countdown.option.action?countdown.left:''}
+ document.body.classList.toggle('option-held',Boolean(held)&&(event.options||[]).some(o=>o.action===held));
  $('choice-countdown').hidden=!countdown;document.body.classList.toggle('counting',Boolean(countdown));if(countdown)$('cc-num').textContent=countdown.left;
  const study=event.study||{};
  const progress=$('research-maneuver-progress'),maneuver=['merge','pass'].includes(study.action)&&['queued','applying','observing'].includes(study.phase);
@@ -302,7 +304,8 @@ async function execute(){
 }
 function fixedRequest(action,label){if(busy||!event||event.pending)return;selected={action,label,fixed:true};phase='confirm';dialogReady=true;optionsReady=false;dialog.hidden=false;endingDismissed=true;$('research-confirm-copy').textContent=label+'을 실행할까요? '+(action==='study_fixed_help'?'지원 요청을 기록하며, 실제 상담원 연결은 보장되지 않아요.':'정차할 공간을 확인한 뒤 서서히 이동해요.')+' 실행 전까지 취소할 수 있어요.';render();execute();}
 $('research-fixed-help').onclick=()=>fixedRequest('study_fixed_help','도움 요청');$('research-fixed-stop').onclick=()=>fixedRequest('study_fixed_stop','정차 요청');
-$('research-maintain').onclick=()=>choose((event?.options||[]).find(o=>o.action==='study_maintain'));
+// During the 3 s countdown "그냥 둘게요" is the undo: the pending choice is cancelled (logged like the old undo button), then keep-as-is runs as usual.
+$('research-maintain').onclick=async()=>{if(countdown)await undoCountdown();choose((event?.options||[]).find(o=>o.action==='study_maintain'))};
 $('cc-undo').onclick=undoCountdown;
 $('research-pending-cancel').onclick=async()=>{try{await post('study_cancel_pending');close();}catch(error){showError(error)}};
 $('research-repeat').onclick=async()=>{try{await post('study_repeat');viewAcknowledged=false;}catch(error){showError(error)}};
@@ -557,8 +560,9 @@ function ending(e,out){
  const next=addOnce('ending-survey','<button id="ending-survey" type="button" class="research-primary">주행 후 설문 작성</button>',n=>$('ending-exit').after(n));
  next.onclick=()=>$('survey-reopen')?.click();
  const reopen=$('survey-reopen');next.hidden=!reopen||reopen.hidden;if(reopen)next.textContent=reopen.textContent;
- $('end-situation').textContent=e.title||'';
- const asked=requested||String(out.action||e.study?.action||'').replace(/^study_/,'');$('end-request').textContent=NAMES[asked]||'요청하지 않음';
+ $('end-situation').textContent=e.headline||e.title||'';
+ const named=addOnce('end-request-name','<p id="end-request-name"></p>',n=>card.querySelector('h2')?.after(n));
+ const asked=requested||String(out.action||e.study?.action||'').replace(/^study_/,'');$('end-request').textContent=NAMES[asked]||'요청하지 않음';named.textContent=(e.options||[]).find(o=>o.action==='study_'+asked)?.label||NAMES[asked]||'';named.hidden=!named.textContent;
  $('end-result').textContent=out.summary||out.message||'주행을 마쳤어요';
 }
 function install(){const prev=window.CockpitUpdate;window.CockpitUpdate=d=>{prev?.(d);if(!d?.connected)return;if(data?.session?.session_id!==d.session?.session_id){requested='';lastPhase=''}data=d;try{panel()}catch(err){console.warn('screen proposals',err)}}}
@@ -582,13 +586,19 @@ const card=document.createElement('section');card.id='situation-card';card.hidde
 card.innerHTML='<div class="sc-top"><small id="sc-title"></small><button type="button" id="sc-open">가능한 액션 보기</button></div><p id="sc-body" class="ko-subtitle"></p>';
 document.querySelector('.visualization')?.append(card);card.addEventListener('animationend',()=>window.KoType?.refresh?.());
 const pane=document.createElement('section');pane.id='option-pane';
-pane.innerHTML='<h2 id="pane-title">차량 주행 옵션 선택하기</h2><div class="pane-card"><p id="pane-copy" class="ko-subtitle"></p><button type="button" id="pane-open" class="research-primary" hidden>주행 옵션 보기</button></div>';
+pane.innerHTML='<h2 id="pane-title">차량 주행 옵션 선택하기</h2><div class="pane-card"><p id="pane-copy" class="ko-subtitle"></p><button type="button" id="pane-open" class="research-primary" hidden>주행 옵션 보기</button><div id="infotainment" role="group" aria-label="인포테인먼트" hidden></div></div>';
+// Infotainment slot in the option pane. Items come from this list; only items with live:true do anything
+// (music in the study), the rest stay visible but inert. Empty for now, so the pane shows its copy line.
+const INFOTAINMENT=[];
+function renderInfotainment(){const box=pane.querySelector('#infotainment');box.replaceChildren(...INFOTAINMENT.map(item=>{const b=document.createElement('button');b.type='button';b.className='info-item';b.dataset.item=item.id;b.dataset.live=String(Boolean(item.live));b.setAttribute('aria-disabled',String(!item.live));b.innerHTML=(item.icon?`<img src="${item.icon}" alt="" aria-hidden="true">`:'')+'<span></span>';b.querySelector('span').textContent=item.label;b.onclick=()=>{if(item.live)item.run?.()};return b}));box.hidden=!INFOTAINMENT.length;pane.dataset.infotainment=String(Boolean(INFOTAINMENT.length))}
 document.querySelector('.map-panel')?.append(pane);
 const foot=document.querySelector('footer');
 const help=document.createElement('button');help.id='footer-help';help.type='button';help.textContent='고객센터 연결';
-const music=document.createElement('button');music.id='footer-music';music.type='button';music.setAttribute('aria-label','음악');music.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11M3 11h11M3 16h7M18 4v12.5a2.5 2.5 0 1 1-2-2.45V4h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span id="footer-track"></span>';
+const music=document.createElement('button');music.id='footer-music';music.type='button';music.setAttribute('aria-label','음악');music.innerHTML='<img src="/vendor/final/footer-music.svg" alt="" aria-hidden="true">';
+const nowBar=document.createElement('div');nowBar.id='footer-now';nowBar.innerHTML='<button type="button" id="footer-album" aria-label="재생"><img src="/vendor/final/footer-play.svg" alt="" aria-hidden="true"></button><span id="footer-track">재생 중인 음악이 없습니다</span>';
 const stop=document.createElement('button');stop.id='footer-stop';stop.type='button';stop.textContent='길가에 정차';
-foot?.prepend(help);foot?.append(music,stop);
+foot?.prepend(help);foot?.append(music,nowBar,stop);renderInfotainment();
+$('footer-album').onclick=()=>$('play')?.click();
 const open=()=>{const l=$('research-launch');if(l&&$('research-dialog')?.hidden)l.click()};
 $('sc-open').onclick=open;$('pane-open').onclick=open;
 help.onclick=()=>$('research-fixed-help')?.click();
@@ -603,6 +613,7 @@ stopAsk.addEventListener('click',e=>{if(e.target===stopAsk)stopAsk.close()});
 // Now Playing widget above the footer music button (Apple home screen widget style)
 const svg=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const IC={prev:svg('<path d="M6 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M19 5.5v13L9 12z" fill="currentColor"/>'),next:svg('<path d="M18 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M5 5.5v13L15 12z" fill="currentColor"/>'),play:svg('<path d="M7 4.5v15l13-7.5z" fill="currentColor"/>'),pause:svg('<rect x="6" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor"/>'),note:svg('<path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.5" fill="currentColor"/><circle cx="16.5" cy="16" r="2.5" fill="currentColor"/>'),low:svg('<path d="M4 9.5h3l4-3.5v12l-4-3.5H4z" fill="currentColor"/>'),high:svg('<path d="M4 9.5h3l4-3.5v12l-4-3.5H4z" fill="currentColor"/><path d="M15 9a4 4 0 0 1 0 6M17.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),close:svg('<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>')};
+for(const k of ['prev','next','play','low','high'])IC[k]=`<img src="/vendor/final/${{prev:'np-prev',next:'np-next',play:'np-play',low:'np-vol-low',high:'np-vol-high'}[k]}.svg" alt="" aria-hidden="true">`;
 const np=document.createElement('section');np.id='now-playing';np.hidden=true;np.setAttribute('aria-label','음악');
 np.innerHTML=`<div class="np-wash" aria-hidden="true"></div>
 <div class="np-now"><span class="np-art" id="np-art">${IC.note}</span><div class="np-meta"><strong id="np-title">재생 중 아님</strong><span id="np-album"></span><span id="np-artist"></span></div></div>
@@ -622,7 +633,7 @@ function npSync(){const title=$('track-title')?.textContent||'음악을 선택�
  $('np-play').innerHTML=playing?IC.pause:IC.play;$('np-play').setAttribute('aria-label',playing?'일시정지':'재생');
  if(au){$('np-elapsed').textContent=mmss(au.currentTime);$('np-duration').textContent='-'+mmss(Math.max(0,(au.duration||0)-(au.currentTime||0)));$('np-seek').value=au.duration?au.currentTime/au.duration*100:0;fill($('np-seek'))}
 }
-function placeNp(){const r=music.getBoundingClientRect();np.style.left=Math.max(12,Math.min(r.right,innerWidth-np.offsetWidth-12))+'px'}
+function placeNp(){const r=music.getBoundingClientRect(),k=r.height/66.46;np.style.left=Math.max(12,Math.min(r.left-28*k,innerWidth-np.offsetWidth-12))+'px'}
 function toggleNp(show=np.hidden){np.hidden=!show;music.classList.toggle('active',show);if(show){npSync();placeNp()}}
 music.onclick=e=>{e.stopPropagation();toggleNp()};
 $('np-prev').onclick=()=>$('previous')?.click();$('np-next').onclick=()=>$('next')?.click();$('np-play').onclick=()=>$('play')?.click();
@@ -638,6 +649,7 @@ function tick(){now.textContent='현재 시각 '+hhmm(new Date())}tick();setInte
 function update(d){
  if(!body.classList.contains('passenger-mode'))return;
  const ev=d.session?.navigation?.research_event,off=body.classList.contains('experiment-off')||ev?.condition==='A';
+ body.dataset.profile=d.nurec?.profile||'';
  const complete=d.nurec?.scenario?.completed,m=d.route?.remaining_m,v=Number(d.nurec?.speed_kph)||0;
  const min=m>0?Math.max(1,Math.round(m/((v>=5?v:30)/3.6)/60)):null;
  eta.textContent=complete?'도착':min?'도착 예정 시각 '+hhmm(new Date(Date.now()+min*60000)):'';
@@ -657,7 +669,8 @@ function update(d){
  const back=$('research-close');if(back&&back.dataset.back!=='1'){back.dataset.back='1';back.textContent='‹ 뒤로 가기';back.setAttribute('aria-label','뒤로 가기')}
  const req=$('experiment-request'),opts=$('research-options');
  if(!dialogOpen||opts?.hidden&&!body.classList.contains('typing'))body.classList.remove('direct-mode');
- {const tt=$('track-title')?.textContent||'';$('footer-track').textContent=tt&&tt!=='음악을 선택하세요'?tt:''}
+ {const tt=$('track-title')?.textContent||'',picked=Boolean(tt)&&tt!=='음악을 선택하세요',ar=$('track-artist')?.textContent||'';$('footer-track').textContent=picked?tt+(ar?' - '+ar:''):'재생 중인 음악이 없습니다';nowBar.classList.toggle('picked',picked);$('footer-album').style.setProperty('--album',picked&&$('current-art')?.style.background||'#d9d9d9')}
+ const endClose=$('research-ending-close');if(endClose&&endClose.dataset.home!=='1'){endClose.dataset.home='1';endClose.textContent='‹ 메인 홈';endClose.setAttribute('aria-label','메인 홈')}
  const fh=$('research-fixed-help'),fs=$('research-fixed-stop');
  help.disabled=!fh||fh.disabled||fh.hidden;stop.disabled=!fs||fs.disabled||fs.hidden;
  const typing=!document.querySelector('#experiment-request form')?.hidden||!$('experiment-confirm')?.hidden;

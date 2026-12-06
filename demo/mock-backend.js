@@ -49,6 +49,8 @@ const TUNING={
  rattle:{cruise:50,lead:46,gap:12,wide:28,onset:8,horn:.4},
  cargo:{cruise:58,lead:null,gap:9,wide:28,onset:10,horn:.4}};
 const FEEDBACK={horn:'경적을 한 번 울렸어요. 앞차의 반응을 확인하고 있어요.',widen:'서서히 감속해 앞차와의 간격을 넓히고 있어요.',merge:'왼쪽 차로의 안전한 틈을 기다리고 있어요.',pass:'왼쪽 차로를 확인하고 앞차를 지나갈 공간을 살피고 있어요.',slow:'속도를 더 낮추고 주행 상태를 확인하고 있어요.',inspect:'주변과 차량 상태를 자세히 표시하고 있어요.',announce:'외부 스피커로 먼저 건너시라고 알렸어요. 정지한 채 반응을 확인해요.',creep:'보행자가 횡단 구간을 벗어났는지 확인하고 있어요.',support:'지원 요청을 접수했어요. 차량 상태를 확인하며 안내를 기다려요.',relocate:'주변 사람이 물러나면 대기 위치를 옮겨요.',safe_stop:'정차할 공간을 확인하고 감속하고 있어요.',end_ride:'안전하게 정차할 장소를 확인하고 있어요.',maintain:'현재 차량의 대응을 유지하고 있어요.',avoid:'옆 차로를 확인하고 낙하물을 피할 공간을 살피고 있어요.',stop:'낙하물 앞에서 간격을 두고 멈추고 있어요.',delegate:'정지 후 주변 공간이 확보되면 회피해요.',highbeam:'상향등을 두 번 점멸하고 주변 흐름을 확인합니다.'};
+// result lines written for one scenario's screens (final tab, #5 S2)
+const RESULT_BY_PROFILE={night:{horn:'앞차에 경적을 한 번 울려 주의 알람을 전달했어요'}};
 const RESULT={horn:'경적을 한 번 울렸어요. 앞차의 움직임을 살피며 주행했어요.',merge:'왼쪽 차로의 공간을 확인하고 차로를 변경했어요.',pass:'왼쪽 차로로 이동해 앞차를 지나갔어요.',slow:'속도를 더 낮추고 주행 상태를 확인했어요.',inspect:'주변 위치와 현재 차량 상태를 자세히 표시했어요. 확인되지 않은 원인은 계속 살피고 있어요.',announce:'먼저 건너시라고 안내한 뒤 보행자가 횡단 구간을 벗어나는 것을 확인했어요.',creep:'보행자가 횡단 구간을 벗어난 것을 확인한 뒤 서행으로 출발했어요.',support:'지원 요청을 접수했어요. 실제 상담원 연결은 아직 확인되지 않아 현재 차량 상태를 유지해요.',relocate:'주변 사람이 물러난 뒤 다른 대기 위치로 이동해 정차했어요.',maintain:'추가 요청 없이 현재 차량의 대응을 유지했어요.',avoid:'옆 차로로 이동해 낙하물을 지나갔어요.',delegate:'정지 후 주변을 확인하고 낙하물을 피해 지나갔어요.',stop:'낙하물 앞에서 간격을 두고 기다렸어요.',highbeam:'상향등을 두 번 점멸하고 주변 흐름을 확인했어요.'};
 const CLASSIC_MAP={study_horn:'horn',study_distance:'widen',study_wait:'maintain',study_inspect:'inspect',study_stop_request:'safe_stop',study_highbeam:'highbeam',study_overtake:'pass'};
 
@@ -107,7 +109,9 @@ function attachTrial(){
 
 // ---------- study requests (port of midterm_study.StudyRequests, simplified physics) ----------
 function intentLine(action){const key=voice?.ko?.intent_actions?.[action];return voice?.ko?.voices?.[key]?.text||'요청을 준비했어요.'}
-const REQUEST_DELAY=3; // lab: length of the cached acknowledgement voice (3 to 15 s); design proposal 06-2 fixes it at 3 s
+const REQUEST_DELAY=3; // fixed buttons (help, pull over) still wait this long before they run
+// A chosen option already counted down 3 s on its card, so it runs on the next tick; the voice plays alongside instead of holding it.
+const OPTION_DELAY=0;
 // experiment_protocol.Protocol.request: explain, notify and maintain are answered without a vehicle action
 function protocolRequest(action){
  const p=sim.exp;if(!p)return null;
@@ -127,8 +131,9 @@ function schedule(action,fixed=false,direct=false){
   const handled=protocolRequest(action);if(handled!=null){st.feedback=handled;return handled}
  }
  if(sim.exp){sim.exp.watch=sim.exp.notified=false}
- Object.assign(st,{action,phase:'queued',pending_at:sim.elapsed,delay:REQUEST_DELAY,feedback:intentLine(action)+' 실행 전까지 취소할 수 있어요.',summary:'',status:null,view_seen:false,stopped:0,observed:0,fixed});
- log('request_queued',{action,countdown_s:REQUEST_DELAY,condition:sim.condition,fixed_button:fixed});
+ const delay=fixed?REQUEST_DELAY:OPTION_DELAY;
+ Object.assign(st,{action,phase:'queued',pending_at:sim.elapsed,delay,feedback:intentLine(action)+' 실행 전까지 취소할 수 있어요.',summary:'',status:null,view_seen:false,stopped:0,observed:0,fixed});
+ log('request_queued',{action,countdown_s:delay,condition:sim.condition,fixed_button:fixed});
  return st.feedback;
 }
 function cancelStudy(){
@@ -169,13 +174,13 @@ function describe(){
  if(st.status==='unfulfilled')return '요청한 동작의 완료를 확인하지 못했어요. 차량을 정지하고 주변을 확인해요.';
  if(a==='safe_stop'||a==='end_ride')return '확인한 정차 공간으로 이동해 멈췄어요.'+(a==='end_ride'?' 이용을 마칠 수 있어요.':' 주변 상황을 확인하고 있어요.');
  if(a==='widen')return `감속해 앞차와 약 ${sim.desired_gap}m 간격을 확보했어요.`;
- return RESULT[a]||'차량의 대응 결과를 확인했어요.';
+ return RESULT_BY_PROFILE[sim.profile]?.[a]||RESULT[a]||'차량의 대응 결과를 확인했어요.';
 }
 function tickStudy(dt,driving){
  const st=sim.study;
  if(['idle','complete'].includes(st.phase))return;
  if(!driving&&st.phase!=='stopping')return;
- if(st.phase==='queued'){if(sim.elapsed-st.pending_at>=(st.delay||3))execute();return}
+ if(st.phase==='queued'){if(sim.elapsed-st.pending_at>=(st.delay??3))execute();return}
  const age=sim.elapsed-(st.started_at??sim.elapsed);
  if(st.phase==='applying'){
   const ok=ready(age);
@@ -187,7 +192,7 @@ function tickStudy(dt,driving){
    log('request_completed',{action:st.action,status:st.status,service_end:st.service_end})}}
 }
 function studyOutcome(){const st=sim.study;return {action:st.action,phase:st.phase==='queued'?'applying':st.phase,status:st.status,summary:st.summary,observed_s:+st.observed.toFixed(2),observe_s:20,elapsed_s:+Math.max(0,sim.elapsed-(st.started_at??sim.elapsed)).toFixed(2),message:st.phase==='complete'?'주변 상황을 확인했어요.':st.feedback}}
-function studyPublic(){const st=sim.study;return {phase:st.phase,action:st.action,countdown_s:st.phase==='queued'?+Math.max(0,(st.delay||3)-(sim.elapsed-st.pending_at)).toFixed(2):null,condition:sim.condition,
+function studyPublic(){const st=sim.study;return {phase:st.phase,action:st.action,countdown_s:st.phase==='queued'?+Math.max(0,(st.delay??3)-(sim.elapsed-st.pending_at)).toFixed(2):null,condition:sim.condition,
  cancellable:['queued','applying','observing'].includes(st.phase),repeatable:st.phase==='observing'&&['horn','widen','lateral','inspect'].includes(st.action),repeat_count:st.repeat_count,view_seen:st.view_seen,service_end:st.service_end,
  safe_bay:null,offset_m:sim.offset,request_elapsed_s:+Math.max(0,sim.elapsed-(st.started_at??sim.elapsed)).toFixed(2),source:'demo mock backend; scripted, not CARLA'}}
 
@@ -301,11 +306,11 @@ function navState(){
   nurec:{...bridgeState(),scenario:{...sc,emergency_pending:!!sim.emergency}},renderer:'demo'};
  if(!midterm)return data;
  // midterm_study.enrich_navigation
- let [mt,situation,behavior]=COPY;
+ let [mt,situation,behavior,headline]=COPY;
  if(!sim.onset){mt=sim.profile==='carpool'?'동승자를 기다리고 있어요':'경로를 따라 이동하고 있어요';situation='주변 교통과 주행 상태를 확인하고 있어요.'}
  detail=`현재 속도 ${sim.speed.toFixed(0)} km/h`+(['congestion','night','fog'].includes(sim.profile)?(['merge','pass'].includes(st.action)&&Math.abs(sim.offset+WIDTH)<.8?' · 왼쪽 차로 주행':` · 앞차 간격 약 ${sim.gap.toFixed(0)} m`):'');
  const level=sim.onsetAt==null?1:sim.elapsed-sim.onsetAt<15?1:sim.elapsed-sim.onsetAt<30?2:3;
- Object.assign(event,{title:mt,situation,vehicle_action:behavior,description:situation+' '+behavior,active:sim.onset&&!sim.completed&&st.phase==='idle'&&sim.condition==='B',
+ Object.assign(event,{title:mt,headline:sim.onset?headline||mt:mt,situation,vehicle_action:behavior,description:situation+' '+behavior,active:sim.onset&&!sim.completed&&st.phase==='idle'&&sim.condition==='B',
   pending:!['idle','complete'].includes(st.phase),feedback:st.feedback||sim.feedback,options:options(),staged_options:false,hide_eta:true,live_detail:detail,condition:sim.condition,level,study:studyPublic(),outcome:st.phase!=='idle'?studyOutcome():sc.outcome});
  event.narration={...event.narration,text:event.description};
  if(!['idle','queued'].includes(st.phase)){event.description=st.feedback;event.outcome=studyOutcome()}
@@ -527,7 +532,7 @@ if(STATES[preset]&&/^\/navigation/.test(location.pathname)){
   sim.lead_s=sim.ego_s+sim.desired_gap+4.6;sim.gap=sim.desired_gap;
   if(sim.profile==='night'&&p.onset)sim.lead_lateral=.9;
   if(p.study){const q=p.study;Object.assign(sim.study,{phase:q.phase,action:q.action,pending_at:onset+q.pending,started_at:q.started==null?null:onset+q.started,observed:q.observed||0,stopped:q.stopped||0,status:q.status||null,delay:REQUEST_DELAY});
-   sim.last_action=q.action;if(q.status){sim.study.summary=RESULT[q.action]||'';sim.study.feedback=sim.study.summary}else sim.study.feedback=intentLine(q.action)+' 실행 전까지 취소할 수 있어요.'}
+   sim.last_action=q.action;if(q.status){sim.study.summary=RESULT_BY_PROFILE[sim.profile]?.[q.action]||RESULT[q.action]||'';sim.study.feedback=sim.study.summary}else sim.study.feedback=intentLine(q.action)+' 실행 전까지 취소할 수 있어요.'}
   saveSim();
  });
 }

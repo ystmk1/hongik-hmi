@@ -74,6 +74,7 @@ async function nativeNavigationHtml(midterm) {
 export const GENERATED = {
   '/index.html': async () => withMock((await read('native_home.html')).replace('<main>', '<script src="/language.js"></script><script defer src="/participant-setup.js"></script><main>')),
   '/experiment.html': async () => withMock(await read('experiment.html')),
+  '/select.html': async () => withMock(await read('scenario_select.html')),
   '/navigation.html': async () => withMock(await nativeNavigationHtml(true)),
   '/navigation/classic.html': async () => withMock(await nativeNavigationHtml(false)),
   '/admin.html': async () => withMock(await read('research_admin.html')),
