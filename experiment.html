@@ -25,8 +25,14 @@ main{max-width:1228px;margin:34px auto 64px;padding:0 24px}.hero h1{font-size:29
 #interview-fields input[type=radio]{height:auto!important;accent-color:var(--fg)}
 #interview-fields .muted{margin:0 0 8px}
 #interview-cards button{height:auto!important;min-height:64px!important;flex:1 1 150px;white-space:normal;text-align:left;justify-content:space-between;gap:10px}
-#interview-cards button[aria-pressed=true]{background:var(--blue-bg)!important;border-color:var(--blue)!important;color:var(--blue)!important}
-.interview-actions{align-items:center}
+#interview-cards button[aria-pressed=true],.interview-media button[aria-pressed=true]{background:var(--blue-bg)!important;border-color:var(--blue)!important;color:var(--blue)!important}
+.interview-actions,.interview-media{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#interview-live{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-top:14px;padding:12px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-ctl)}
+#interview-live p{flex-basis:100%;margin:0;font-size:13px;color:var(--fg2)}
+#interview-recording-state[data-recording=true]{color:var(--red);font-weight:600}
+.interview-media{margin-top:10px}
+.interview-media audio{width:min(100%,320px);height:36px}
+#interview-dialog [hidden]{display:none!important}
 #open-final[hidden]{display:none}
 </style><link rel="stylesheet" href="/vendor/ko-typeset.css"><script src="/vendor/ko-typeset.js" defer></script><link rel="stylesheet" href="/vendor/operator-geist.css"></head><body class="op-exp">
 <main><header class="op-top"><b>HONGIK DRIVE</b><span class="op-sub">실험실 최종, 12.05</span><nav aria-label="운영 메뉴"><a href="/navigation?voice=1" target="navigation">내비게이션</a><a href="/lab" target="connection">아이패드 연결</a><a href="/admin" target="records">관리자 기록</a></nav></header><div class="hero"><h1>실험 진행</h1><p>회차를 고르면 주행 준비<br>참가자 화면은 기존 내비게이션으로 열림</p></div>
@@ -45,6 +51,13 @@ main{max-width:1228px;margin:34px auto 64px;padding:0 24px}.hero h1{font-size:29
 </section>
 <dialog id="interview-dialog" aria-labelledby="interview-title">
 <header><h2 id="interview-title"></h2><button type="button" class="btn-secondary" id="close-interview">닫기</button></header>
+<div id="interview-live">
+<p>참가자에게 “다음 질문은 말로 대답해 주시면 됩니다”라고 안내하세요.</p>
+<span id="interview-recording-state" role="status"></span>
+<time id="interview-recording-time" hidden></time>
+<button type="button" class="btn-secondary" id="stop-interview-audio" hidden>녹음 끝</button>
+<button type="button" class="btn-secondary" id="end-interview-question" hidden>질문 내리기</button>
+</div>
 <form id="interview-form">
 <div id="interview-fields"></div>
 <div class="interview-actions"><button type="submit">인터뷰 저장</button><span id="interview-status" role="status"></span></div>

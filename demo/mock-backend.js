@@ -512,7 +512,7 @@ function closingQuestions(data,trials){
  }
  return questions;
 }
-function interviewRecord(questions,answers){
+function interviewRecord(questions,answers,previous){
  const clean={};
  for(const q of questions){
   if(q.when==='wanted'&&clean.X3a!=='yes')continue;
@@ -521,7 +521,7 @@ function interviewRecord(questions,answers){
   if(q.trial_id)(clean[q.id]??={})[q.trial_id]=value;
   else clean[q.id]=value;
  }
- return {answers:clean,saved_utc:utc(),submitted_utc:null};
+ return {...previous,answers:clean,saved_utc:utc(),submitted_utc:null};
 }
 function questionnaires(body){
  const data=activeRecords(),owner=records.current?.id||'test';
@@ -533,10 +533,10 @@ function questionnaires(body){
   if(body.action==='save-round'){
    const trial=trials.find(t=>t.id===body.trial_id);
    if(!trial)throw Error('끝난 회차를 선택해 주세요.');
-   data.interviews[trial.id]=interviewRecord(roundSchema(data,trial,true,'operator').questions,body.answers||{});
+   data.interviews[trial.id]=interviewRecord(roundSchema(data,trial,true,'operator').questions,body.answers||{},data.interviews[trial.id]);
   }else if(body.action==='save-closing'){
    if(!ready)throw Error('모든 주행이 끝나면 기록할 수 있어요.');
-   data.closingInterviews[owner]=interviewRecord(questions,body.answers||{});
+   data.closingInterviews[owner]=interviewRecord(questions,body.answers||{},data.closingInterviews[owner]);
   }else if(body.action==='start-final'){
    if(!ready||!data.closingInterviews[owner])throw Error('주행과 녹화 인터뷰를 마쳐 주세요.');
    data.finalSurveys[owner]??={session_id:uid(),started_utc:utc()};
@@ -544,11 +544,110 @@ function questionnaires(body){
   (data===records?saveRecords:saveTestRecords)();
  }
  const final=data.finalSurveys[owner];
- return {owner,trials:trials.map(t=>({
+ const active=data.interviewDisplays?.[owner];
+ const display=active?{presentation_id:active.presentation_id,trial_id:active.trial_id,question_id:active.question.id,question_trial_id:active.question.trial_id}:null;
+ return {owner,display,trials:trials.map(t=>({
   id:t.id,index:t.experiment_index,profile:t.profile,condition:t.condition,
   schema:roundSchema(data,t,true,'operator'),record:data.interviews[t.id]||null
  })),closing:{ready,questions,record:data.closingInterviews[owner]||null},
  final:{started:Boolean(final),submitted:Boolean(final&&data.surveys?.[final.session_id]?.submitted_utc)}};
+}
+const DISPLAY_API='/api/experiment/interview-question';
+const RECORDING_API='/api/experiment/interview-recording';
+const interviewOwner=()=>records.current?.id||'test';
+function saveQuestionnaireRecords(data){
+ (data===records?saveRecords:saveTestRecords)();
+}
+function interviewDisplay(body,sessionId){
+ const data=activeRecords(),owner=interviewOwner();
+ const current=data.interviewDisplays?.[owner];
+ if(!body){
+  const hasSubmitted=data.surveys?.[sessionId]?.submitted_utc;
+  if(sessionId!==sim.session||!hasSubmitted||!sim.completed||!current)return {question:null};
+  const target=current.trial_id||participantTrials(data).at(-1)?.id;
+  if(target!==sessionId)return {question:null};
+  return {question:{id:current.presentation_id,label:current.question.label,options:current.question.options}};
+ }
+ if(body.owner!==owner)throw Error('참가자가 바뀌었어요.');
+ data.interviewDisplays??={};
+ if(body.action==='clear'){
+  if(current?.presentation_id===body.presentation_id){
+   delete data.interviewDisplays[owner];
+   saveQuestionnaireRecords(data);
+  }
+  return {question:null};
+ }
+ if(body.action!=='show')throw Error('요청을 확인해 주세요.');
+ const trials=participantTrials(data);
+ const trial=trials.find(t=>t.id===body.trial_id);
+ if(body.trial_id&&(!trial||!data.surveys?.[trial.id]?.submitted_utc))throw Error('태블릿에서 먼저 회차 설문을 제출해 주세요.');
+ if(!body.trial_id&&!finalsReady(trials))throw Error('모든 주행이 끝나면 질문을 띄울 수 있어요.');
+ const questions=trial?roundSchema(data,trial,true,'operator').questions:closingQuestions(data,trials);
+ const question=questions.find(q=>q.id===body.question_id&&(q.trial_id||null)===(body.question_trial_id||null));
+ if(!question||(question.when==='wanted'&&body.wanted!=='yes'))throw Error('표시 가능한 인터뷰 질문을 골라 주세요.');
+ const presentation={presentation_id:uid(),trial_id:trial?.id||null,question};
+ data.interviewDisplays[owner]=presentation;
+ saveQuestionnaireRecords(data);
+ return {presentation_id:presentation.presentation_id};
+}
+function recordingSlot(owner,trialId,questionId,questionTrialId){
+ return JSON.stringify([owner,trialId||null,questionId,questionTrialId||null]);
+}
+let recordingDB;
+function openRecordingDB(){
+ recordingDB??=new Promise((resolve,reject)=>{
+  const request=indexedDB.open('hmi-demo-interview-audio',1);
+  request.onupgradeneeded=()=>request.result.createObjectStore('audio');
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error);
+ }).catch(error=>{recordingDB=null;throw error});
+ return recordingDB;
+}
+async function accessRecording(key,blob){
+ const db=await openRecordingDB();
+ return new Promise((resolve,reject)=>{
+  const transaction=db.transaction('audio',blob?'readwrite':'readonly');
+  const store=transaction.objectStore('audio');
+  const request=blob?store.put(blob,key):store.get(key);
+  transaction.oncomplete=()=>resolve(request.result);
+  transaction.onabort=()=>reject(transaction.error);
+ });
+}
+function safeFilePart(value){
+ return value.replace(/[^\p{L}\p{N}_-]+/gu,'_').slice(0,60)||'test';
+}
+async function uploadInterviewRecording(form){
+ const owner=interviewOwner(),data=activeRecords(),registered=data===records;
+ const current=data.interviewDisplays?.[owner];
+ if(form.get('owner')!==owner||!current||form.get('presentation_id')!==current.presentation_id)throw Error('현재 인터뷰 질문을 다시 확인해 주세요.');
+ const audio=form.get('audio'),started=Date.parse(form.get('started_utc')),ended=Date.parse(form.get('ended_utc'));
+ const extension={'audio/webm':'webm','audio/ogg':'ogg','audio/mp4':'m4a'}[audio?.type?.split(';')[0]];
+ if(!(audio instanceof Blob)||!audio.size||audio.size>50*1024*1024||!extension||!Number.isFinite(started)||!Number.isFinite(ended)||ended<started)throw Error('녹음 파일과 시각을 확인해 주세요.');
+ const {trial_id,question}=current;
+ const sourceTrial=data.trials.find(t=>t.id===(trial_id||question.trial_id));
+ const round=trial_id?'R'+sourceTrial.experiment_index:sourceTrial?'closing-R'+sourceTrial.experiment_index:'closing';
+ const started_utc=new Date(started).toISOString(),ended_utc=new Date(ended).toISOString();
+ const file_name=[safeFilePart(records.current?.name||'test'),round,question.id,started_utc.replace(/[:.]/g,'-')].join('_')+'.'+extension;
+ await accessRecording(recordingSlot(owner,trial_id,question.id,question.trial_id),audio);
+ if(registered)refreshRecords();
+ const targetData=registered?records:testRecords;
+ const target=trial_id?(targetData.interviews??={}):(targetData.closingInterviews??={});
+ const key=trial_id||owner;
+ const record=target[key]??={answers:{},saved_utc:utc(),submitted_utc:null};
+ const recordings=record.recordings??={};
+ const metadata={file_name,started_utc,ended_utc,mime_type:audio.type};
+ if(question.trial_id)(recordings[question.id]??={})[question.trial_id]=metadata;
+ else recordings[question.id]=metadata;
+ saveQuestionnaireRecords(targetData);
+ return metadata;
+}
+async function readInterviewRecording(params){
+ const owner=interviewOwner();
+ if(params.get('owner')!==owner)return json({error:'참가자가 바뀌었어요.'},400);
+ const trialId=params.get('trial_id'),questionId=params.get('question_id'),questionTrialId=params.get('question_trial_id');
+ if(trialId&&!participantTrials(activeRecords()).some(t=>t.id===trialId))return json({error:'회차를 다시 확인해 주세요.'},404);
+ const audio=await accessRecording(recordingSlot(owner,trialId,questionId,questionTrialId));
+ return audio?new Response(audio):json({error:'저장된 녹음이 없어요.'},404);
 }
 function finalSurvey(body){
  const data=activeRecords(),owner=records.current?.id||'test',final=data.finalSurveys?.[owner];
@@ -623,6 +722,14 @@ const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:
 async function route(url,init){
  refreshRecords();
  const path=url.pathname,method=(init?.method||'GET').toUpperCase();
+ if(path===RECORDING_API){
+  try{
+   if(method==='POST')return json(await uploadInterviewRecording(init.body));
+   if(method==='GET')return await readInterviewRecording(url.searchParams);
+  }catch(e){return json({error:e.message},400)}
+ }
+ if(path===DISPLAY_API)await studyReady;
+
  let body={};if(method==='POST'&&init?.body){try{body=JSON.parse(init.body)}catch{return json({error:'Invalid request'},400)}}
  if(method==='GET'){
   if(path==='/state')return json(bridgeState());
@@ -643,6 +750,7 @@ async function route(url,init){
     .filter(t=>!q||String(t.participant_name).toLowerCase().includes(q)||t.profile.includes(q)).reverse();
    return json({trials,counts:{participants:records.participants.length,trials:records.trials.length,events:records.events.length},sync:{state:'local-only'},recording_error:'데모: 이 브라우저에만 저장됩니다'})}
   if(path==='/api/experiment/questionnaires'||path==='/api/survey'||path==='/admin/api/survey')await studyReady;
+  if(path===DISPLAY_API)return json(interviewDisplay(null,url.searchParams.get('session_id')));
   if(path==='/api/experiment/questionnaires')return json(questionnaires());
   if(path==='/api/survey')return json(url.searchParams.get('scope')==='final'?finalSurvey():surveyPack());
   if(path==='/api/stt/status')return json({state:'unavailable',error:'데모에서는 음성 인식을 쓸 수 없어요. 입력으로 요청해 주세요.'});
@@ -662,6 +770,7 @@ async function route(url,init){
    if(path==='/api/emergency/end'){if(!live()||body.session_id!==sim.session)throw Error('현재 주행에서 다시 요청해 주세요.');
     if(!sim.completed){sim.emergency=true;if(sim.exp)sim.exp.watch=sim.exp.notified=false;log('emergency_stop_confirmed')}saveSim();return json({accepted:true})}
    if(path==='/api/experiment/questionnaires'||path==='/api/survey'){await studyReady;refreshRecords()}
+   if(path===DISPLAY_API){refreshRecords();return json(interviewDisplay(body))}
    if(path==='/api/experiment/questionnaires')return json(questionnaires(body));
    if(path==='/api/survey')return json(url.searchParams.get('scope')==='final'?finalSurvey(body):surveyPack(body));
    if(path==='/api/stt/start'||path==='/api/stt/transcribe')throw Error('데모에서는 음성 인식을 쓸 수 없어요. 입력으로 요청해 주세요.');

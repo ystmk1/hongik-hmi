@@ -3,7 +3,7 @@
 let data=null,session=null,pack=null,loading=false,roundLoaded=false,timer=null,advanceTimer=null;
 let saving=Promise.resolve(),finalSubmitting=false,finalSeen=null;
 const dialog=document.createElement('dialog');dialog.id='post-drive-survey';dialog.setAttribute('aria-labelledby','post-survey-title');
-dialog.innerHTML='<header><h2 id="post-survey-title">주행 후 설문</h2><button type="button" id="survey-close" aria-label="설문 닫기">×</button></header><p id="survey-context"></p><p id="survey-recording"></p><form id="survey-form"><div id="survey-questions"></div><p id="survey-save" role="status" aria-live="polite"></p><button type="submit" id="survey-submit">설문 제출</button></form><div id="survey-thanks" data-ko="off" tabindex="-1" hidden><h2 id="survey-thanks-title">감사합니다.</h2><p id="survey-thanks-message">잠시 기다려 주세요.</p></div>';
+dialog.innerHTML='<header><h2 id="post-survey-title">주행 후 설문</h2><button type="button" id="survey-close" aria-label="설문 닫기">×</button></header><p id="survey-context"></p><p id="survey-recording"></p><form id="survey-form"><div id="survey-questions"></div><p id="survey-save" role="status" aria-live="polite"></p><button type="submit" id="survey-submit">설문 제출</button></form><div id="survey-thanks" data-ko="off" tabindex="-1" hidden><h2 id="survey-thanks-title">감사합니다.</h2><p id="survey-thanks-message">잠시 기다려 주세요.</p></div><div id="survey-verbal" data-ko="off" tabindex="-1" hidden><p>말로 대답해 주세요</p><h2 id="survey-verbal-title"></h2><ul id="survey-verbal-cards" hidden></ul></div>';
 const reopen=document.createElement('button');reopen.id='survey-reopen';reopen.textContent='주행 후 설문 작성';reopen.hidden=true;document.body.append(dialog,reopen);
 const style=document.createElement('style');style.textContent='#post-drive-survey,#emergency-confirm{width:min(760px,94vw);max-height:88vh;overflow:auto;border:0;border-radius:20px;padding:28px;font-family:Pretendard,Arial,sans-serif;font-size:17px;font-weight:600;line-height:1.65;color:#171a20}#post-drive-survey::backdrop,#emergency-confirm::backdrop{background:#12223888}#post-drive-survey header{display:flex;justify-content:space-between;align-items:center}#post-drive-survey fieldset{border:1px solid #dbe3ef;border-radius:12px;margin:20px 0;padding:16px}#post-drive-survey textarea{display:block;width:96%;min-height:78px;font:inherit;border:1px solid #b8c7db;border-radius:8px;margin-top:10px;padding:8px}#post-drive-survey label{display:inline-flex;gap:5px;margin:8px}#post-drive-survey button,#emergency-confirm button,#survey-reopen{font:inherit;padding:12px 18px;border:0;border-radius:10px;background:#3e6ae1;color:white;cursor:pointer;margin:6px}#survey-reopen{position:fixed;right:20px;bottom:22px;z-index:1900}#post-drive-survey h2,#emergency-confirm h2{font-size:28px;font-weight:800;letter-spacing:-.035em}#post-drive-survey legend{font-size:18px;font-weight:750;letter-spacing:-.02em}#post-drive-survey label{font-weight:650}#post-drive-survey textarea{font-weight:550}#survey-recording,#survey-save,#post-drive-survey small{font-weight:500}#post-drive-survey button,#emergency-confirm button,#survey-reopen{font-family:Pretendard,Arial,sans-serif;font-weight:700}#post-drive-survey small{display:block;color:#65748a}#survey-save{min-height:24px}#survey-progress{display:flex;align-items:center;gap:16px;margin:8px 0 4px;color:#65748a;font-size:16px}#survey-progress i{flex:1;height:8px;border-radius:4px;background:#e6ebf2;overflow:hidden}#survey-progress b{display:block;height:100%;background:#3e6ae1;transition:width .25s}#survey-pager{display:flex;justify-content:space-between;gap:16px;margin-top:8px}#survey-pager button{background:white!important;color:#3e6ae1!important;border:1px solid #c9d6ef!important}#survey-pager button:disabled{opacity:.4}#post-drive-survey.paged fieldset{min-height:220px}#post-drive-survey .interview-only{display:none!important}#emergency-confirm p{font-size:20px;line-height:1.6}#emergency-confirm .emergency-actions{display:flex;gap:16px;margin-top:24px}#emergency-confirm .emergency-actions button{flex:1;min-height:76px;margin:0;font-size:20px}#emergency-no{background:white!important;color:#26354c!important;border:1px solid #c9d3e3!important}#emergency-yes{background:#d93a3a!important}#emergency-toast{position:fixed;left:50%;bottom:160px;transform:translateX(-50%);z-index:2000;margin:0;padding:18px 28px;border-radius:14px;background:#2b1515;color:white;font:700 20px Pretendard,Arial,sans-serif}#emergency-toast[hidden]{display:none}#post-drive-survey [hidden],#survey-reopen[hidden]{display:none!important}#post-drive-survey .scale-ends span+span::before{content:", "}';document.head.append(style);
 const $=id=>document.getElementById(id);
@@ -31,23 +31,58 @@ function collect(){
  }
  return answers;
 }
+let shownQuestion=null,checkingQuestion=false;
+function renderQuestion(question){
+ const verbal=$('survey-verbal'),thanks=$('survey-thanks');
+ shownQuestion=question?.id||null;
+ verbal.hidden=!question;
+ thanks.hidden=Boolean(question);
+ dialog.setAttribute('aria-labelledby',question?'survey-verbal-title':'survey-thanks-title');
+ if(question){
+  dialog.removeAttribute('aria-describedby');
+  $('survey-verbal-title').textContent=question.label;
+  const cards=$('survey-verbal-cards');
+  cards.replaceChildren();
+  for(const label of question.options||[]){
+   const card=document.createElement('li');card.textContent=label;cards.append(card);
+  }
+  cards.hidden=!cards.children.length;
+  verbal.focus();
+ }else{
+  dialog.setAttribute('aria-describedby','survey-thanks-message');
+  thanks.focus();
+ }
+}
+async function checkInterview(){
+ if(checkingQuestion||!session||!data?.experiment||!submitted()||isFinal())return;
+ const sid=session;
+ checkingQuestion=true;
+ try{
+  const params=new URLSearchParams({session_id:sid});
+  const {question}=await request('/api/experiment/interview-question?'+params);
+  if(sid===session&&submitted()&&!isFinal()&&(question?.id||null)!==shownQuestion)renderQuestion(question);
+ }catch{/* Keep the waiting screen or the current question during a connection interruption. */}
+ finally{checkingQuestion=false}
+}
+setInterval(checkInterview,500);
 function render(){
  const root=$('survey-questions'),answers=pack.record?.answers||{},done=submitted();
- const thanks=$('survey-thanks');
  dialog.dataset.scope=isFinal()?'final':'round';
  dialog.classList.toggle('survey-submitted',done);
- dialog.setAttribute('aria-labelledby',done?'survey-thanks-title':'post-survey-title');
- if(done)dialog.setAttribute('aria-describedby','survey-thanks-message');
- else dialog.removeAttribute('aria-describedby');
+ dialog.setAttribute('aria-labelledby','post-survey-title');
+ dialog.removeAttribute('aria-describedby');
  if(done)dialog.setAttribute('closedby','none');
  else dialog.removeAttribute('closedby');
- thanks.hidden=!done;
+ $('survey-thanks').hidden=true;
+ $('survey-verbal').hidden=true;
+ shownQuestion=null;
  clearTimeout(advanceTimer);
  root.replaceChildren();
  if(done){
   reopen.hidden=true;
   openDialog();
-  thanks.focus();
+  renderQuestion(null);
+  checkInterview();
   return;
  }
  for(const q of pack.schema.questions){
@@ -186,11 +221,11 @@ window.HongikSurvey={
  }
 };
 async function checkFinal(){
- if(finalSeen||!data?.experiment||!data.nurec?.scenario?.completed||(!data.experiment.practice&&(!roundLoaded||!submitted())))return;
+ if(shownQuestion||finalSeen||!data?.experiment||!data.nurec?.scenario?.completed||(!data.experiment.practice&&(!roundLoaded||!submitted())))return;
  const sid=session;
  try{
   const result=await request(endpoint(true));
-  if(!result.required||finalSeen||sid!==session||!data?.nurec?.scenario?.completed)return;
+  if(!result.required||shownQuestion||finalSeen||sid!==session||!data?.nurec?.scenario?.completed)return;
   finalSeen=result.session_id;pack=result;
   render();reopen.hidden=submitted();openDialog();
  }catch{/* The live server may not have the final survey endpoint yet. */}
