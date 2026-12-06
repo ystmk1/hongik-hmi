@@ -441,7 +441,6 @@ function roundFacts(data,trial){
   explainedOnly:opened&&!buttonChoices.length&&!direct,
   intervened:executed||confirmed||selected,
   direct,
-  buttonsOnly:!!buttonChoices.length&&!direct,
   offFirst:data.trials.some(t=>t.participant_id===trial.participant_id&&t.profile===trial.profile&&t.experiment_index>0&&t.condition==='AI_OFF'&&t.experiment_finished_utc&&t.experiment_finished_utc<=trial.created_utc),
   notice_s:events.find(e=>e.event==='navigation_study_presented')?.elapsed_s,
   press_s:events.find(e=>e.event==='navigation_study_open'||buttonChoices.includes(e))?.elapsed_s
@@ -500,7 +499,12 @@ function surveyPack(body){
  const existing=data.surveys?.[sim.session];
  const legacy=existing&&(existing.schema_version==='post-drive-v2'||!existing.schema_version);
  const schema=roundSchema(data,trial,!!sim.exp&&!legacy,'tablet');
- return {session_id:sim.session,required:!practice,recording:!!sim.trialId,schema,record:saveSurvey(data,sim.session,schema,body),profile:sim.profile,condition:roundKey(trial)==='on'?'AI_ON':'AI_OFF'};
+ let record=saveSurvey(data,sim.session,schema,body);
+ if(record?.schema_version==='2026-12-06'&&!record.submitted_utc&&Object.hasOwn(record.answers,'O4b')){
+  const {O4b,...answers}=record.answers;
+  record={...record,answers};
+ }
+ return {session_id:sim.session,required:!practice,recording:!!sim.trialId,schema,record,profile:sim.profile,condition:roundKey(trial)==='on'?'AI_ON':'AI_OFF'};
 }
 function finalsReady(trials){
  const indices=study.experiment.trials.map((_,index)=>index).slice(1);
@@ -545,7 +549,12 @@ function questionnaires(body){
   if(body.action==='save-round'){
    const trial=trials.find(t=>t.id===body.trial_id);
    if(!trial)throw Error('끝난 회차를 선택해 주세요.');
-   data.interviews[trial.id]=interviewRecord(roundSchema(data,trial,true,'operator').questions,body.answers||{});
+   const previous=data.interviews[trial.id]?.answers||{};
+   const known=new Set(study.survey[roundKey(trial)].questions.map(q=>q.id));
+   const retired=Object.fromEntries(Object.entries(previous).filter(([id])=>!known.has(id)));
+   const record=interviewRecord(roundSchema(data,trial,true,'operator').questions,body.answers||{});
+   record.answers={...retired,...record.answers};
+   data.interviews[trial.id]=record;
   }else if(body.action==='save-closing'){
    if(!ready)throw Error('모든 주행이 끝나면 기록할 수 있어요.');
    data.closingInterviews[owner]=interviewRecord(questions,body.answers||{});
@@ -557,7 +566,7 @@ function questionnaires(body){
  }
  const final=data.finalSurveys[owner];
  const active=data.interviewDisplays?.[owner];
- const display=active?{presentation_id:active.presentation_id,trial_id:active.trial_id,question_id:active.question.id,question_trial_id:active.question.trial_id}:null;
+ const display=active?.trial_id?{presentation_id:active.presentation_id,trial_id:active.trial_id,question_id:active.question.id,question_trial_id:active.question.trial_id}:null;
  return {owner,display,trials:trials.map(t=>({
   id:t.id,index:t.experiment_index,profile:t.profile,condition:t.condition,
   schema:roundSchema(data,t,true,'operator'),record:interviewResponse(data.interviews[t.id])
@@ -574,9 +583,7 @@ function interviewDisplay(body,sessionId){
  const current=data.interviewDisplays?.[owner];
  if(!body){
   const hasSubmitted=data.surveys?.[sessionId]?.submitted_utc;
-  if(sessionId!==sim.session||!hasSubmitted||!sim.completed||!current)return {question:null};
-  const target=current.trial_id||participantTrials(data).at(-1)?.id;
-  if(target!==sessionId)return {question:null};
+  if(!sessionId||sessionId!==sim.session||!hasSubmitted||!sim.completed||current?.trial_id!==sessionId)return {question:null};
   return {question:{id:current.presentation_id,label:current.question.label,options:current.question.options}};
  }
  if(body.owner!==owner)throw Error('참가자가 바뀌었어요.');
@@ -591,12 +598,11 @@ function interviewDisplay(body,sessionId){
  if(body.action!=='show')throw Error('요청을 확인해 주세요.');
  const trials=participantTrials(data);
  const trial=trials.find(t=>t.id===body.trial_id);
- if(body.trial_id&&(!trial||!data.surveys?.[trial.id]?.submitted_utc))throw Error('태블릿에서 먼저 회차 설문을 제출해 주세요.');
- if(!body.trial_id&&!finalsReady(trials))throw Error('모든 주행이 끝나면 질문을 띄울 수 있어요.');
- const questions=trial?roundSchema(data,trial,true,'operator').questions:closingQuestions(data,trials);
+ if(!trial||!data.surveys?.[trial.id]?.submitted_utc)throw Error('설문을 제출한 회차를 선택해 주세요.');
+ const questions=roundSchema(data,trial,true,'operator').questions;
  const question=questions.find(q=>q.id===body.question_id&&(q.trial_id||null)===(body.question_trial_id||null));
  if(!question||(question.when==='wanted'&&body.wanted!=='yes'))throw Error('표시 가능한 인터뷰 질문을 골라 주세요.');
- const presentation={presentation_id:uid(),trial_id:trial?.id||null,question};
+ const presentation={presentation_id:uid(),trial_id:trial.id,question};
  data.interviewDisplays[owner]=presentation;
  saveQuestionnaireRecords(data);
  return {presentation_id:presentation.presentation_id};
@@ -700,7 +706,15 @@ async function route(url,init){
   if(path==='/api/experiment/questionnaires')return json(questionnaires());
   if(path==='/api/survey')return json(url.searchParams.get('scope')==='final'?finalSurvey():surveyPack());
   if(path==='/api/stt/status')return json({state:'unavailable',error:'데모에서는 음성 인식을 쓸 수 없어요. 입력으로 요청해 주세요.'});
-  if(path==='/admin/api/survey'){const id=url.searchParams.get('trial'),t=records.trials.find(t=>t.id===id);const record=records.surveys?.[id]||null;return json({record,schema:t?roundSchema(records,t,record?record.schema_version===study?.survey?.[roundKey(t)]?.version:t.experiment_index>0,'tablet'):emptySchema})}
+  if(path==='/admin/api/survey'){
+   const id=url.searchParams.get('trial'),trial=records.trials.find(t=>t.id===id),record=records.surveys?.[id]||null;
+   if(!trial)return json({record,schema:emptySchema});
+   const oldScale=record?.schema_version==='2026-12-06';
+   const modern=record?oldScale||record.schema_version===study?.survey?.[roundKey(trial)]?.version:trial.experiment_index>0;
+   const schema=roundSchema(records,trial,modern,'tablet');
+   if(oldScale)return json({record,schema:{...schema,version:record.schema_version,questions:schema.questions.map(q=>q.id==='O4b'?{...q,kind:'five'}:q)}});
+   return json({record,schema});
+  }
   if(path==='/admin/api/events')return json(records.events.filter(e=>e.trial_id===url.searchParams.get('trial')));
  }
  if(method==='POST'){

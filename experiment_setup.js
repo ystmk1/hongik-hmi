@@ -102,9 +102,10 @@ const sameQuestion=(a,b)=>a.id===b.id&&a.trial_id===b.trial_id;
 
 function updateQuestionControls(message=''){
  displayStatus.textContent=message;
- endQuestion.hidden=!activeQuestion;
+ endQuestion.hidden=!editing?.id||!activeQuestion;
  endQuestion.disabled=changingQuestion;
  for(const row of editing?.rows||[]){
+  if(!row.show)continue;
   row.show.setAttribute('aria-pressed',String(Boolean(activeQuestion&&sameQuestion(activeQuestion.question,row.question))));
   row.show.disabled=changingQuestion;
  }
@@ -119,7 +120,7 @@ function clearQuestion(){
  return current.clearing;
 }
 async function showQuestion(row){
- if(changingQuestion||row.field.hidden||!editing)return;
+ if(changingQuestion||row.field.hidden||!editing?.id)return;
  const editor=editing,{question}=row;
  changingQuestion=true;
  updateQuestionControls();
@@ -238,16 +239,18 @@ function renderFields(questions,answers){
    input.setAttribute('aria-label',question.label);field.append(input);
    read=()=>input.value.trim();
   }
-  const actions=document.createElement('div'),show=document.createElement('button');
-  actions.className='interview-question-actions';
-  show.type='button';show.className='btn-secondary';
-  show.textContent='질문 띄우기';
-  show.setAttribute('aria-pressed',String(Boolean(activeQuestion&&sameQuestion(activeQuestion.question,question))));
-  show.disabled=changingQuestion;
-  actions.append(show);field.append(actions);
+  const row={question,field,read};
+  if(editing.id){
+   const actions=document.createElement('div'),show=document.createElement('button');
+   actions.className='interview-question-actions';
+   show.type='button';show.className='btn-secondary';show.textContent='질문 띄우기';
+   show.setAttribute('aria-pressed',String(Boolean(activeQuestion&&sameQuestion(activeQuestion.question,question))));
+   show.disabled=changingQuestion;
+   show.onclick=()=>showQuestion(row);
+   actions.append(show);field.append(actions);
+   row.show=show;
+  }
   fields.append(field);
-  const row={question,field,read,show};
-  show.onclick=()=>showQuestion(row);
   return row;
  });
  updateConditions();
@@ -279,7 +282,7 @@ function openInterview(id=null){
  $('interview-title').textContent=round?roundName(round)+' 인터뷰':'녹화 인터뷰';
  status.textContent='';
  const display=dashboard.display;
- if(!activeQuestion&&display?.trial_id===id){
+ if(id&&!activeQuestion&&display?.trial_id===id){
   const question=source.questions.find(q=>q.id===display.question_id&&q.trial_id===display.question_trial_id);
   if(question)activeQuestion={owner:editing.owner,question,presentationId:display.presentation_id};
  }

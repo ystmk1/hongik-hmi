@@ -361,7 +361,7 @@
  },
  "survey": {
   "off": {
-   "version": "2026-12-06",
+   "version": "2026-12-07",
    "questions": [
     {
      "id": "X1",
@@ -430,7 +430,7 @@
    ]
   },
   "on": {
-   "version": "2026-12-06",
+   "version": "2026-12-07",
    "questions": [
     {
      "id": "O1a",
@@ -478,7 +478,7 @@
     {
      "id": "O4b",
      "label": "고르신 대응이 원래 하고 싶던 것과 얼마나 비슷했나요?",
-     "kind": "five",
+     "kind": "seven",
      "audience": "tablet",
      "required": true,
      "when": "intervened",
@@ -496,24 +496,6 @@
      "required": true,
      "when": "intervened",
      "condition": "개입했을 때 (주행 기록)"
-    },
-    {
-     "id": "O5a",
-     "label": "직접 말하기를 쓰신 이유가 무엇인가요?",
-     "kind": "text",
-     "audience": "operator",
-     "required": true,
-     "when": "direct",
-     "condition": "직접 말하기를 썼을 때 (주행 기록)"
-    },
-    {
-     "id": "O5b",
-     "label": "버튼만 쓰시고 직접 말하기는 쓰지 않으신 이유가 무엇인가요?",
-     "kind": "text",
-     "audience": "operator",
-     "required": true,
-     "when": "buttonsOnly",
-     "condition": "버튼만 쓰고 직접 말하기는 쓰지 않았을 때 (주행 기록)"
     },
     {
      "id": "O6a",
@@ -582,7 +564,7 @@
    ]
   },
   "retrospective": {
-   "version": "2026-12-06",
+   "version": "2026-12-07",
    "questions": [
     {
      "id": "I1a",
@@ -633,7 +615,7 @@
    ]
   },
   "final": {
-   "version": "2026-12-06",
+   "version": "2026-12-07",
    "questions": [
     {
      "id": "F1",
