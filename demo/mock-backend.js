@@ -61,7 +61,8 @@ const CLASSIC_MAP={study_horn:'horn',study_distance:'widen',study_wait:'maintain
 
 // ---------- the drive ----------
 let sim=readJSON(sessionStorage,SESSION,null);
-let speedFactor=Number(sessionStorage.getItem('hmi-demo-speed'))||1;
+// Playback stays at 1x; the speed menu is gone with the toolbar (HMIDemo.setSpeed still works from the console).
+let speedFactor=1;
 function blankSim(){return {phase:'choose',mode:'paused',quality:'high',profile:null,condition:'B',presentation:'midterm',language:'ko',error:null,frames:0,frame:0,preparingAt:0}}
 if(!sim)sim=blankSim();
 function saveSim(){try{sessionStorage.setItem(SESSION,JSON.stringify(sim))}catch{}}
@@ -566,13 +567,23 @@ window.HMIDemo={
  reset(){sessionStorage.removeItem(SESSION);sim=blankSim();saveSim();location.assign('/')},
  clearRecords(){localStorage.removeItem(LOCAL);location.reload()}
 };
-if(query.get('demobar')!=='0'&&!STATES[preset])addEventListener('DOMContentLoaded',()=>{
+// Keyboard shortcuts replace the on-screen demo toolbar. preventDefault stops Chrome's own
+// Ctrl+O (open file) and Ctrl+R (reload) before they run.
+addEventListener('keydown',e=>{
+ if(!e.ctrlKey||e.altKey||e.metaKey)return;
+ const key=e.key.toLowerCase();
+ if(key==='o'&&!e.shiftKey){e.preventDefault();e.stopPropagation();if(/^\/navigation/.test(location.pathname))HMIDemo.skipToEvent()}
+ else if(key==='r'&&!e.shiftKey){e.preventDefault();e.stopPropagation();HMIDemo.reset()}
+ else if(key==='d'&&e.shiftKey){e.preventDefault();e.stopPropagation();toggleDemoBar()}
+},true);
+// Hidden by default. Ctrl+Shift+D shows it again for the operator (speed menu removed, 1x fixed).
+function toggleDemoBar(){
+ const old=document.getElementById('hmi-demo-bar');if(old){old.remove();return}
  const bar=document.createElement('div');bar.id='hmi-demo-bar';bar.dataset.noTranslate='true';
- bar.innerHTML='<b>DEMO</b><span>CARLA 없이 모의 데이터로 동작</span><select aria-label="재생 속도"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select><button data-k="skip" type="button">상황 발생으로</button><button data-k="reset" type="button">처음으로</button><button data-k="hide" type="button" aria-label="데모 표시 숨기기">×</button>';
+ bar.innerHTML='<b>DEMO</b><span>CARLA 없이 모의 데이터로 동작</span><button data-k="skip" type="button">상황 발생으로 (Ctrl+O)</button><button data-k="reset" type="button">처음으로 (Ctrl+R)</button><button data-k="hide" type="button" aria-label="데모 표시 숨기기">×</button>';
  const css=document.createElement('style');css.textContent='#hmi-demo-bar{position:fixed;left:12px;bottom:12px;z-index:2147483000;display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px;border-radius:999px;background:rgba(23,33,45,.86);color:#fff;font:12px/1.2 system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.18);backdrop-filter:blur(8px)}#hmi-demo-bar b{color:#9fc0ff;letter-spacing:.08em}#hmi-demo-bar span{opacity:.7}#hmi-demo-bar select,#hmi-demo-bar button{font:inherit;color:#fff;background:rgba(255,255,255,.12);border:0;border-radius:999px;padding:5px 10px;cursor:pointer}#hmi-demo-bar select option{color:#000}@media(max-width:700px){#hmi-demo-bar span{display:none}}';
- document.head.append(css);document.body.append(bar);
- const sel=bar.querySelector('select');sel.value=String(speedFactor);sel.onchange=()=>HMIDemo.setSpeed(Number(sel.value));
+ css.id='hmi-demo-bar-css';if(!document.getElementById(css.id))document.head.append(css);document.body.append(bar);
  bar.onclick=e=>{const k=e.target.dataset?.k;if(k==='skip')HMIDemo.skipToEvent();if(k==='reset')HMIDemo.reset();if(k==='hide')bar.remove()};
  bar.querySelector('[data-k="skip"]').hidden=!/^\/navigation/.test(location.pathname);
-});
+}
 })();
