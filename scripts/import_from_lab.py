@@ -51,7 +51,13 @@ print(json.dumps(dict(en=en(),zh=zh(),options=OPTIONS,copy=COPY,classic=dict(nig
     out.mkdir(parents=True, exist_ok=True)
     for lang in ('en', 'zh'):
         (out / f'language-{lang}.json').write_text(json.dumps(data[lang], ensure_ascii=False), encoding='utf-8')
-    (out / 'study.json').write_text(json.dumps(dict(options=data['options'], copy=data['copy'], classic=data['classic'], experiment=data.get('experiment'), survey=data.get('survey')), ensure_ascii=False, indent=1), encoding='utf-8')
+    study_path = out / 'study.json'
+    survey = data.get('survey')
+    if study_path.is_file():
+        existing = json.loads(study_path.read_text(encoding='utf-8')).get('survey') or {}
+        if existing.get('retrospective') and existing.get('final'):
+            survey = {**existing, 'legacy': survey or existing.get('legacy')}
+    study_path.write_text(json.dumps(dict(options=data['options'], copy=data['copy'], classic=data['classic'], experiment=data.get('experiment'), survey=survey), ensure_ascii=False, indent=1), encoding='utf-8')
     (out / 'research-voice.json').write_text(json.dumps(data['research_voice'], ensure_ascii=False), encoding='utf-8')
 
 

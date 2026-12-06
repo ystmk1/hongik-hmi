@@ -22,8 +22,13 @@ let study=null,voice=null;const studyReady=Promise.all([realFetch(DATA+'study.js
 // ---------- persistence ----------
 const LOCAL='hmi-demo-records-v1',SESSION='hmi-demo-drive-v1';
 function readJSON(store,key,fallback){try{return JSON.parse(store.getItem(key))??fallback}catch{return fallback}}
-const records=readJSON(localStorage,LOCAL,{participants:[],current:null,trials:[],events:[]});
+let records=readJSON(localStorage,LOCAL,{participants:[],current:null,trials:[],events:[]});
 function saveRecords(){try{localStorage.setItem(LOCAL,JSON.stringify(records))}catch{}}
+const TEST='hmi-demo-questionnaire-test';
+let testRecords=readJSON(sessionStorage,TEST,{trials:[],events:[],surveys:{}});
+function saveTestRecords(){sessionStorage.setItem(TEST,JSON.stringify(testRecords))}
+function refreshRecords(){records=readJSON(localStorage,LOCAL,records)}
+function activeRecords(){return records.current?records:testRecords}
 const uid=()=>crypto.randomUUID().replace(/-/g,'');
 const utc=()=>new Date().toISOString();
 
@@ -106,21 +111,25 @@ const hasLead=()=>T().lead!=null;
 const live=()=>sim.phase==='live';
 
 function log(event,extra={}){
- if(!sim.trialId)return;
- const trial=records.trials.find(t=>t.id===sim.trialId);if(!trial)return;
+ refreshRecords();
+ const data=sim.trialId?records:testRecords;
+ const trial=data.trials.find(t=>t.id===sim.session);if(!trial)return;
  const labels=Object.fromEntries([...(study?.options?.[sim.profile]||[]),{action:'study_maintain',label:'그냥 둘게요'},{action:'study_fixed_help',label:'도움 요청'},{action:'study_fixed_stop',label:'정차 요청'}].map(o=>[o.action,o.label]));
  const action=extra.action||extra.client_event?.choice||null;
- records.events.push({id:records.events.length+1,trial_id:trial.id,utc:utc(),elapsed_s:+sim.elapsed.toFixed(2),since_onset_s:sim.onsetAt==null?null:+(sim.elapsed-sim.onsetAt).toFixed(2),event,action,label:labels[action]||labels['study_'+action]||null,details:JSON.stringify(extra)});
+ data.events.push({id:data.events.length+1,trial_id:trial.id,utc:utc(),elapsed_s:+sim.elapsed.toFixed(2),since_onset_s:sim.onsetAt==null?null:+(sim.elapsed-sim.onsetAt).toFixed(2),event,action,label:labels[action]||labels['study_'+action]||null,details:JSON.stringify(extra)});
  if(event==='scenario_onset')trial.onset_s=+sim.elapsed.toFixed(2);
  if(event==='navigation_study_choice'&&trial.selected_s==null)trial.selected_s=+sim.elapsed.toFixed(2);
  if(event==='request_execution_started'){trial.executed_s=+sim.elapsed.toFixed(2);trial.last_action=extra.action}
  if(event==='request_completed'||event==='trial_completed'){trial.completed=1;trial.result=extra.status||extra.reason;trial.finished_utc=utc()}
- saveRecords();
+ if(sim.exp&&sim.completed)trial.experiment_finished_utc=trial.experiment_finished_utc||utc();
+ (sim.trialId?saveRecords:saveTestRecords)();
 }
 function attachTrial(){
- sim.trialId=null;const p=records.current;if(!p)return;
- records.trials.push({id:sim.session,participant_id:p.id,profile:sim.profile,condition:sim.exp?(sim.exp.ai_enabled?'AI_ON':'AI_OFF'):sim.condition,language:sim.language,created_utc:utc(),started_utc:null,finished_utc:null,onset_s:null,selected_s:null,executed_s:null,last_action:null,result:null,completed:0});
- sim.trialId=sim.session;saveRecords();
+ const p=records.current;
+ sim.trialId=p?sim.session:null;
+ if(!p&&!sim.exp)return;
+ activeRecords().trials.push({id:sim.session,participant_id:p?.id,profile:sim.profile,condition:sim.exp?(sim.exp.ai_enabled?'AI_ON':'AI_OFF'):sim.condition,experiment_index:sim.exp?.index,language:sim.language,created_utc:utc(),started_utc:null,finished_utc:null,onset_s:null,selected_s:null,executed_s:null,last_action:null,result:null,completed:0});
+ (p?saveRecords:saveTestRecords)();
 }
 
 // ---------- study requests (port of midterm_study.StudyRequests, simplified physics) ----------
@@ -229,7 +238,8 @@ function step(dt){
   if(!sim.onset&&!sim.exp?.practice&&sim.elapsed>=t.onset){sim.onset=true;sim.onsetAt=sim.elapsed;log('scenario_onset',{renderer:'demo',profile:sim.profile})}
  }
  // target speed
- let target=driving&&!sim.completed?t.cruise:0;
+ const timedOut=sim.exp&&sim.elapsed>=300;
+ let target=driving&&!sim.completed&&!timedOut?t.cruise:0;
  if(sim.profile==='fog'&&sim.onset)target=Math.min(target,38);
  if(sim.profile==='yield'&&sim.onset&&!sim.ped.crossed)target=0;
  if(sim.profile==='yield'&&sim.ped?.crossed)target=Math.min(t.cruise,14);
@@ -382,20 +392,160 @@ function experimentRequest(body){
  log('navigation_execution_confirmed',{action,client_event:{input_source:source,transcript:text}});
  return {supported:true,action,message:feedback||'요청을 접수했어요.'};
 }
-// survey_store.current
+// ---------- survey_store.current and operator questionnaires ----------
+function participantTrials(data){
+ const owner=records.current?.id;
+ return data.trials.filter(t=>t.participant_id===owner&&t.experiment_index>0&&t.experiment_finished_utc);
+}
+function eventSource(event){
+ try{return JSON.parse(event.details||'{}').client_event?.input_source}catch{return undefined}
+}
+function roundFacts(data,trial){
+ const events=data.events.filter(e=>e.trial_id===trial.id);
+ const isDirect=e=>['voice','text'].includes(eventSource(e));
+ const opened=events.some(e=>e.event==='navigation_study_open');
+ const buttonChoices=events.filter(e=>e.event==='navigation_study_choice'&&!isDirect(e));
+ const direct=events.some(e=>e.event==='experiment_free_request'||(e.event==='navigation_execution_confirmed'&&isDirect(e)));
+ let selected=false,confirmed=false,executed=false;
+ for(const e of events){
+  if(e.event==='navigation_study_choice'&&!isDirect(e))selected=true;
+  if(e.event==='navigation_study_cancel')selected=false;
+  if(e.event==='navigation_execution_confirmed'){confirmed=true;selected=false}
+  if(e.event==='request_execution_started'&&confirmed){executed=true;confirmed=false}
+  if(e.event==='request_cancelled_before_execution')confirmed=false;
+ }
+ return {
+  unopened:!opened,
+  explainedOnly:opened&&!buttonChoices.length&&!direct,
+  intervened:executed||confirmed||selected,
+  direct,
+  buttonsOnly:!!buttonChoices.length&&!direct,
+  offFirst:data.trials.some(t=>t.participant_id===trial.participant_id&&t.profile===trial.profile&&t.experiment_index>0&&t.condition==='AI_OFF'&&t.experiment_finished_utc&&t.experiment_finished_utc<=trial.created_utc),
+  notice_s:events.find(e=>e.event==='navigation_study_presented')?.elapsed_s,
+  press_s:events.find(e=>e.event==='navigation_study_open'||buttonChoices.includes(e))?.elapsed_s
+ };
+}
+const roundKey=t=>['A','AI_OFF'].includes(t.condition)?'off':'on';
+const emptySchema={questions:[]};
+function roundSchema(data,trial,experiment,audience){
+ const key=roundKey(trial);
+ const legacy=study?.survey?.legacy?.[key]||emptySchema;
+ if(!experiment)return legacy;
+ const schema=study?.survey?.[key]||emptySchema;
+ const facts=roundFacts(data,trial);
+ const tabletRecord=data.surveys?.[trial.id];
+ const gates={...facts,sawNotice:tabletRecord?.submitted_utc&&tabletRecord.answers.O1a==='yes'};
+ const questions=schema.questions.filter(q=>q.audience===audience&&(!q.when||q.when==='wanted'||gates[q.when]));
+ return {...schema,questions};
+}
+function cleanAnswer(q,value){
+ if(value==null||value==='')return undefined;
+ if(q.kind==='text'&&typeof value==='string'&&value.length<=1000)return value.trim()||undefined;
+ if(q.kind==='rank'&&Array.isArray(value)&&value.length===q.options.length&&new Set(value).size===q.options.length&&value.every(v=>q.options.includes(v)))return value;
+ if(q.kind==='seconds'&&typeof value==='number'&&Number.isFinite(value)&&value>=0)return value;
+ if(q.kind==='yesno'&&['yes','no'].includes(value))return value;
+ if(q.kind==='notice'&&['yes','no','unsure'].includes(value))return value;
+ const limit=q.kind==='five'?5:q.kind==='seven'?7:0;
+ if(limit&&/^[1-7]$/.test(String(value))&&Number(value)<=limit)return String(value);
+ if(q.kind==='five'&&!q.audience&&value==='na')return value;
+ throw Error(q.id+' 응답 형식을 확인해 주세요.');
+}
+function saveSurvey(data,key,schema,body){
+ data.surveys??={};
+ let record=data.surveys[key]||null;
+ if(body&&!record?.submitted_utc){
+  const answers={};
+  const ids=new Set(schema.questions.map(q=>q.id));
+  if(Object.keys(body.answers||{}).some(id=>!ids.has(id)))throw Error('현재 설문에 표시된 문항만 제출해 주세요.');
+  for(const q of schema.questions){
+   const value=cleanAnswer(q,body.answers?.[q.id]);
+   if(value!==undefined)answers[q.id]=value;
+   else if(body.submit===true&&q.required)throw Error('표시된 필수 문항에 답해 주세요.');
+  }
+  record={answers,saved_utc:utc(),submitted_utc:body.submit===true?utc():null,schema_version:schema.version};
+  data.surveys[key]=record;
+  (data===records?saveRecords:saveTestRecords)();
+ }
+ return record;
+}
 function surveyPack(body){
  if(!live()||!sim.completed)throw Error('주행이 끝나면 설문을 작성할 수 있어요.');
  if(body&&body.session_id!==sim.session)throw Error('주행이 변경됐어요. 현재 회차를 확인해 주세요.');
- const ai=sim.exp?sim.exp.ai_enabled:sim.condition!=='A',practice=!!sim.exp?.practice,schema=study?.survey?.[ai?'on':'off']||{questions:[]};
- records.surveys=records.surveys||{};let record=records.surveys[sim.session]||null;
- if(body){
-  if(practice)throw Error('연습에는 설문이 없어요.');
-  const answers=body.answers||{},ids=new Set(schema.questions.map(q=>q.id));
-  if(Object.keys(answers).some(k=>!ids.has(k)))throw Error('현재 회차의 설문 항목만 제출해 주세요.');
-  if(body.submit===true&&schema.questions.some(q=>q.required&&(answers[q.id]==null||answers[q.id]==='')))throw Error('표시된 필수 척도 문항에 답해 주세요.');
-  if(!record?.submitted_utc){record={answers,saved_utc:utc(),submitted_utc:body.submit===true?utc():null};records.surveys[sim.session]=record;saveRecords()}
+ const practice=!!sim.exp?.practice;
+ if(body&&practice)throw Error('연습에는 설문이 없어요.');
+ const data=sim.trialId||!sim.exp||records.surveys?.[sim.session]?records:testRecords;
+ const trial=data.trials.find(t=>t.id===sim.session)||{id:sim.session,condition:sim.exp?(sim.exp.ai_enabled?'AI_ON':'AI_OFF'):sim.condition};
+ const existing=data.surveys?.[sim.session];
+ const legacy=existing&&(existing.schema_version==='post-drive-v2'||!existing.schema_version);
+ const schema=roundSchema(data,trial,!!sim.exp&&!legacy,'tablet');
+ return {session_id:sim.session,required:!practice,recording:!!sim.trialId,schema,record:saveSurvey(data,sim.session,schema,body),profile:sim.profile,condition:roundKey(trial)==='on'?'AI_ON':'AI_OFF'};
+}
+function finalsReady(trials){
+ const indices=study.experiment.trials.map((_,index)=>index).slice(1);
+ return indices.every(index=>trials.some(t=>t.experiment_index===index));
+}
+function closingQuestions(data,trials){
+ const aiRounds=trials.filter(t=>t.condition==='AI_ON');
+ const questions=[];
+ for(const q of study.survey.retrospective.questions){
+  if(!q.when){questions.push(q);continue}
+  for(const t of aiRounds){
+   const facts=roundFacts(data,t),seconds=q.when==='pressed'?facts.press_s:facts.notice_s;
+   if(q.when==='pressed'&&seconds==null)continue;
+   questions.push({...q,trial_id:t.id,profile:t.profile,elapsed_s:seconds});
+  }
  }
- return {session_id:sim.session,required:!practice,recording:!!sim.trialId,schema,record,profile:sim.profile,condition:ai?'AI_ON':'AI_OFF'};
+ return questions;
+}
+function interviewRecord(questions,answers){
+ const clean={};
+ for(const q of questions){
+  if(q.when==='wanted'&&clean.X3a!=='yes')continue;
+  const value=cleanAnswer(q,q.trial_id?answers[q.id]?.[q.trial_id]:answers[q.id]);
+  if(value===undefined)continue;
+  if(q.trial_id)(clean[q.id]??={})[q.trial_id]=value;
+  else clean[q.id]=value;
+ }
+ return {answers:clean,saved_utc:utc(),submitted_utc:null};
+}
+function questionnaires(body){
+ const data=activeRecords(),owner=records.current?.id||'test';
+ const trials=participantTrials(data),ready=finalsReady(trials);
+ data.interviews??={};data.closingInterviews??={};data.finalSurveys??={};
+ const questions=ready?closingQuestions(data,trials):[];
+ if(body){
+  if(body.owner!==owner)throw Error('참가자가 바뀌었어요. 화면을 다시 열어 주세요.');
+  if(body.action==='save-round'){
+   const trial=trials.find(t=>t.id===body.trial_id);
+   if(!trial)throw Error('끝난 회차를 선택해 주세요.');
+   data.interviews[trial.id]=interviewRecord(roundSchema(data,trial,true,'operator').questions,body.answers||{});
+  }else if(body.action==='save-closing'){
+   if(!ready)throw Error('모든 주행이 끝나면 기록할 수 있어요.');
+   data.closingInterviews[owner]=interviewRecord(questions,body.answers||{});
+  }else if(body.action==='start-final'){
+   if(!ready||!data.closingInterviews[owner])throw Error('주행과 녹화 인터뷰를 마쳐 주세요.');
+   data.finalSurveys[owner]??={session_id:uid(),started_utc:utc()};
+  }else throw Error('요청을 확인해 주세요.');
+  (data===records?saveRecords:saveTestRecords)();
+ }
+ const final=data.finalSurveys[owner];
+ return {owner,trials:trials.map(t=>({
+  id:t.id,index:t.experiment_index,profile:t.profile,condition:t.condition,
+  schema:roundSchema(data,t,true,'operator'),record:data.interviews[t.id]||null
+ })),closing:{ready,questions,record:data.closingInterviews[owner]||null},
+ final:{started:Boolean(final),submitted:Boolean(final&&data.surveys?.[final.session_id]?.submitted_utc)}};
+}
+function finalSurvey(body){
+ const data=activeRecords(),owner=records.current?.id||'test',final=data.finalSurveys?.[owner];
+ const completedRound=participantTrials(data).some(t=>t.id===sim.session);
+ if(!final||!completedRound){
+  if(body)throw Error('참가자와 마지막 설문을 다시 확인해 주세요.');
+  return {required:false};
+ }
+ if(body&&body.session_id!==final.session_id)throw Error('마지막 설문이 변경됐어요.');
+ const schema=study.survey.final;
+ const record=saveSurvey(data,final.session_id,schema,body);
+ return {session_id:final.session_id,required:true,recording:!!records.current,schema,record,scope:'final'};
 }
 
 // ---------- commands (port of NavigationAdapter.command) ----------
@@ -456,6 +606,7 @@ function demoTracks(){
  return [['새벽 고속도로','Demo Ensemble','linear-gradient(135deg,#f7c1b3,#e58b9d)'],['City Lights','Demo Trio','linear-gradient(135deg,#b9c5f7,#8592e6)'],['한강 드라이브','Demo Ensemble','linear-gradient(135deg,#a9dfcf,#62b3a2)'],['Slow Lane','Demo Quartet','linear-gradient(135deg,#f6dba6,#e7ad72)'],['밤의 터널','Demo Trio','linear-gradient(135deg,#b3b9c7,#6f788b)']].map(([title,artist,color],i)=>({id:'demo-'+i,title,artist,album:'데모 앨범',color,url:demoAudioUrl,available:true}))}
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8'}});
 async function route(url,init){
+ refreshRecords();
  const path=url.pathname,method=(init?.method||'GET').toUpperCase();
  let body={};if(method==='POST'&&init?.body){try{body=JSON.parse(init.body)}catch{return json({error:'Invalid request'},400)}}
  if(method==='GET'){
@@ -476,9 +627,11 @@ async function route(url,init){
     return {...t,participant_name:p.name,scenario_name:PROFILES[t.profile]||t.profile,first_choice:ev[0]?.label||null,selection_count:ev.length,selected_after_onset_s:t.selected_s!=null&&t.onset_s!=null?t.selected_s-t.onset_s:null}})
     .filter(t=>!q||String(t.participant_name).toLowerCase().includes(q)||t.profile.includes(q)).reverse();
    return json({trials,counts:{participants:records.participants.length,trials:records.trials.length,events:records.events.length},sync:{state:'local-only'},recording_error:'데모: 이 브라우저에만 저장됩니다'})}
-  if(path==='/api/survey')return json(surveyPack());
+  if(path==='/api/experiment/questionnaires'||path==='/api/survey'||path==='/admin/api/survey')await studyReady;
+  if(path==='/api/experiment/questionnaires')return json(questionnaires());
+  if(path==='/api/survey')return json(url.searchParams.get('scope')==='final'?finalSurvey():surveyPack());
   if(path==='/api/stt/status')return json({state:'unavailable',error:'데모에서는 음성 인식을 쓸 수 없어요. 입력으로 요청해 주세요.'});
-  if(path==='/admin/api/survey'){const id=url.searchParams.get('trial'),t=records.trials.find(t=>t.id===id);return json({record:records.surveys?.[id]||null,schema:study?.survey?.[t&&(t.condition==='A'||t.condition==='AI_OFF')?'off':'on']||{questions:[]}})}
+  if(path==='/admin/api/survey'){const id=url.searchParams.get('trial'),t=records.trials.find(t=>t.id===id);const record=records.surveys?.[id]||null;return json({record,schema:t?roundSchema(records,t,record?record.schema_version===study?.survey?.[roundKey(t)]?.version:t.experiment_index>0,'tablet'):emptySchema})}
   if(path==='/admin/api/events')return json(records.events.filter(e=>e.trial_id===url.searchParams.get('trial')));
  }
  if(method==='POST'){
@@ -487,13 +640,15 @@ async function route(url,init){
     if('experiment_index' in body){const spec=experimentSpec(body.experiment_index,body.option_order);prepare(spec.profile,'B','midterm',lang,spec);sim.openNav=!!body.open_navigation;saveSim();return json({accepted:true})}
     if(!PROFILES[body.profile])throw Error('시나리오를 선택해 주세요.');
     prepare(body.profile,body.condition||'B',body.presentation||'midterm',lang);sim.openNav=!!body.open_navigation;saveSim();return json({accepted:true})}
-   if(path==='/api/participant/clear'){if(live()&&sim.elapsed>0&&!sim.completed)throw Error('현재 주행이 끝난 뒤 변경해 주세요.');records.current=null;saveRecords();return json({participant:null})}
+   if(path==='/api/participant/clear'){if(live()&&sim.elapsed>0&&!sim.completed)throw Error('현재 주행이 끝난 뒤 변경해 주세요.');records.current=null;testRecords={trials:[],events:[],surveys:{}};saveTestRecords();saveRecords();return json({participant:null})}
    if(path==='/api/experiment/request'){return json(experimentRequest(body))}
    if(path==='/api/experiment/end'){if(!sim.exp)throw Error('실험 회차를 먼저 준비해 주세요.');if(body.session_id!==sim.session)throw Error('현재 회차에서 다시 요청해 주세요.');
     sim.exp.watch=sim.exp.notified=false;Object.assign(sim.study,{action:'moderator_end',phase:'stopping',status:'cancelled',summary:'진행자가 회차를 중단해 차량을 정차하고 있어요.',feedback:'진행자가 회차를 중단해 차량을 정차하고 있어요.'});log('experiment_moderator_end');saveSim();return json({accepted:true})}
    if(path==='/api/emergency/end'){if(!live()||body.session_id!==sim.session)throw Error('현재 주행에서 다시 요청해 주세요.');
     if(!sim.completed){sim.emergency=true;if(sim.exp)sim.exp.watch=sim.exp.notified=false;log('emergency_stop_confirmed')}saveSim();return json({accepted:true})}
-   if(path==='/api/survey'){const pack=surveyPack(body);saveSim();return json(pack)}
+   if(path==='/api/experiment/questionnaires'||path==='/api/survey'){await studyReady;refreshRecords()}
+   if(path==='/api/experiment/questionnaires')return json(questionnaires(body));
+   if(path==='/api/survey')return json(url.searchParams.get('scope')==='final'?finalSurvey(body):surveyPack(body));
    if(path==='/api/stt/start'||path==='/api/stt/transcribe')throw Error('데모에서는 음성 인식을 쓸 수 없어요. 입력으로 요청해 주세요.');
    if(path==='/admin/api/reset'||path==='/admin/api/github')return json({accepted:true,message:'데모: 연구실 PC에서만 동작해요.'});
    if(path==='/api/participant'){const name=String(body.name||'').trim();if(!name||name.length>80)throw Error('참가자 이름 또는 ID를 1~80자로 입력해 주세요.');
