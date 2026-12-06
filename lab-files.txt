@@ -32,4 +32,5 @@ city_study.css
 pedestrian_ui.js
 experiment.html
 experiment_ui.js
+experiment_setup.js
 survey_ui.js

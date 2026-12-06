@@ -465,6 +465,9 @@ async function route(url,init){
   if(path==='/api/library')return json({tracks:demoTracks()});
   if(path==='/api/reply'){const id=url.searchParams.get('id');if(url.searchParams.get('session')!==sim.session)return json({accepted:false,message:'주행 세션이 변경됐습니다.'});return json(sim.replies?.[id]||{accepted:false,message:'확인할 요청이 없습니다.'})}
   if(path==='/api/participant/current')return json({participant:records.current});
+  // native_carla /api/experiment/status (team f3c177e)
+  if(path==='/api/experiment/status'){const on=live();return json({revision:'demo',phase:sim.phase,ready:true,active:on&&sim.elapsed>0&&!sim.completed&&!sim.emergency,completed:on&&!!sim.completed,session:on?sim.session:null,elapsed_s:on?sim.elapsed:0,
+   experiment_index:sim.exp?.index??null,recording:on&&!!records.current,participant:records.current,sync:{state:'local-only'},motion_enabled:false,error:sim.error,guard:null})}
   if(path==='/api/language/en'||path==='/api/language/zh')return realFetch(DATA+'language-'+path.slice(-2)+'.json');
   if(path==='/api/research-voice'){const all=await (await realFetch(DATA+'research-voice.json')).json();return json(all[url.searchParams.get('lang')||'ko']||all.ko||{voices:{}})}
   if(path==='/api/footsteps'||path==='/api/cabin-audio'||path==='/api/mechanical-audio')return json({available:false,reason:'demo: recordings stay in the lab'});

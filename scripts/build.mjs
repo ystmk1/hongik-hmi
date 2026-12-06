@@ -34,6 +34,7 @@ export const SERVED = {
   '/midterm-audio.js': 'midterm_audio.js',
   '/pedestrian-ui.js': 'pedestrian_ui.js',
   '/experiment-ui.js': 'experiment_ui.js',
+  '/experiment-setup.js': 'experiment_setup.js',
   '/survey-ui.js': 'survey_ui.js',
   '/cockpit.js': 'course_ui/cockpit.js',
   '/cockpit.css': 'course_ui/cockpit.css',
