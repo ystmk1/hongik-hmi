@@ -150,8 +150,15 @@ function attachTrial(){
 // ---------- study requests (port of midterm_study.StudyRequests, simplified physics) ----------
 function intentLine(action){const key=voice?.ko?.intent_actions?.[action];return voice?.ko?.voices?.[key]?.text||'요청을 준비했어요.'}
 const REQUEST_DELAY=3; // fixed buttons (help, pull over) still wait this long before they run
-// A chosen option already counted down 3 s on its card, so it runs on the next tick; the voice plays alongside instead of holding it.
-const OPTION_DELAY=0;
+// The lab server (codex/lab-final) still holds a chosen option in 'queued' until its acknowledgement voice ends
+// (research_voice.intent_delay, 3 to 15 s) even though the card already counted down 3 s. Keep a few seconds of
+// that here so the preview shows the same running stage. The horn runs at once, as on the server.
+const OPTION_DELAY=4;
+// study.progress: the running line for the 결과 row, per choice. Lane changes have a waiting and a moving line.
+const PROGRESS={congestion:{merge:['1차로에 안전한 틈이 생기길 기다리고 있어요','1차로로 차선을 변경하고 있어요'],highbeam:'앞차에 상향등을 깜빡이고 있어요',widen:'앞차와 거리를 두고 서행 상태를 유지하고 있어요'},
+ night:{pass:['옆 차로에 안전한 틈이 생기길 기다리고 있어요','옆 차로로 이동해 앞차를 추월하고 있어요'],horn:'앞차에 경적을 울리고 있어요',widen:'앞차와 안전거리를 넓히고 있어요'}};
+function laneStarted(){const st=sim.study;return ['merge','pass'].includes(st.action)&&['applying','observing'].includes(st.phase)&&Math.abs(sim.offset)>.3}
+function progressLine(){const st=sim.study;if(!['queued','applying'].includes(st.phase))return '';const p=PROGRESS[sim.profile]?.[st.action];return Array.isArray(p)?p[laneStarted()?1:0]:p||''}
 // experiment_protocol.Protocol.request: explain, notify and maintain are answered without a vehicle action
 function protocolRequest(action){
  const p=sim.exp;if(!p)return null;
@@ -171,7 +178,7 @@ function schedule(action,fixed=false,direct=false){
   const handled=protocolRequest(action);if(handled!=null){st.feedback=handled;return handled}
  }
  if(sim.exp){sim.exp.watch=sim.exp.notified=false}
- const delay=fixed?REQUEST_DELAY:OPTION_DELAY;
+ const delay=fixed?REQUEST_DELAY:action==='horn'?0:OPTION_DELAY;
  Object.assign(st,{action,phase:'queued',pending_at:sim.elapsed,delay,feedback:intentLine(action)+' 실행 전까지 취소할 수 있어요.',summary:'',status:null,view_seen:false,stopped:0,observed:0,fixed});
  log('request_queued',{action,countdown_s:delay,condition:sim.condition,fixed_button:fixed});
  return st.feedback;
@@ -234,7 +241,7 @@ function tickStudy(dt,driving){
 function studyOutcome(){const st=sim.study;return {action:st.action,phase:st.phase==='queued'?'applying':st.phase,status:st.status,summary:st.summary,observed_s:+st.observed.toFixed(2),observe_s:20,elapsed_s:+Math.max(0,sim.elapsed-(st.started_at??sim.elapsed)).toFixed(2),message:st.phase==='complete'?'주변 상황을 확인했어요.':st.feedback}}
 function studyPublic(){const st=sim.study;return {phase:st.phase,action:st.action,countdown_s:st.phase==='queued'?+Math.max(0,(st.delay??3)-(sim.elapsed-st.pending_at)).toFixed(2):null,condition:sim.condition,
  cancellable:['queued','applying','observing'].includes(st.phase),repeatable:st.phase==='observing'&&['horn','widen','lateral','inspect'].includes(st.action),repeat_count:st.repeat_count,view_seen:st.view_seen,service_end:st.service_end,
- safe_bay:null,offset_m:sim.offset,request_elapsed_s:+Math.max(0,sim.elapsed-(st.started_at??sim.elapsed)).toFixed(2),source:'demo mock backend; scripted, not CARLA'}}
+ safe_bay:null,offset_m:sim.offset,lane_started:laneStarted(),progress:progressLine(),request_elapsed_s:+Math.max(0,sim.elapsed-(st.started_at??sim.elapsed)).toFixed(2),source:'demo mock backend; scripted, not CARLA'}}
 
 function tickProtocol(dt,driving){
  const p=sim.exp,st=sim.study;if(!p||!driving)return;
