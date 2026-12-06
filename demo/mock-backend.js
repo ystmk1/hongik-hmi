@@ -33,9 +33,14 @@ const centre=[];{let x=0,y=0;for(let s=0;s<=LENGTH;s+=STEP){const yaw=14*Math.si
 function sample(s,offset=0){const i=Math.max(0,Math.min(centre.length-2,Math.floor(s/STEP))),t=Math.max(0,Math.min(1,s/STEP-i)),a=centre[i],b=centre[i+1];
  const yaw=a[2]+(b[2]-a[2])*t,r=yaw*Math.PI/180,x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t;return [x-Math.sin(r)*offset,y+Math.cos(r)*offset,yaw]}
 const LANES=[-WIDTH,0,WIDTH,2*WIDTH];
-const atlas={map:'CARLA Town04 (demo)',destinations:[],buildings:[],roads:[
- ...LANES.map((o,i)=>({points:range(0,LENGTH,6).map(s=>sample(s,o).slice(0,2)),width:WIDTH,kind:'Driving',road_id:4,lane_id:-(i+1)})),
- {points:range(0,LENGTH,6).map(s=>sample(s,2.5*WIDTH+.4).slice(0,2)),width:2.6,kind:'Shoulder',road_id:4,lane_id:-5}]};
+// S2 (night) follows the lab's Town05 loop: two lanes in one direction, ego in the right lane, traffic only on the left.
+const lanesFor=profile=>profile==='night'?[-WIDTH,0]:LANES;
+const mapFor=profile=>profile==='night'?'CARLA Town05 (demo)':'CARLA Town04 (demo)';
+const atlasCache={};
+function atlasFor(profile){const key=profile==='night'?'night':'base';if(atlasCache[key])return atlasCache[key];const lanes=lanesFor(profile),edge=Math.max(...lanes)+.5*WIDTH+1.7;
+ return atlasCache[key]={map:mapFor(profile),destinations:[],buildings:[],roads:[
+ ...lanes.map((o,i)=>({points:range(0,LENGTH,6).map(s=>sample(s,o).slice(0,2)),width:WIDTH,kind:'Driving',road_id:4,lane_id:-(i+1)})),
+ {points:range(0,LENGTH,6).map(s=>sample(s,edge).slice(0,2)),width:2.6,kind:'Shoulder',road_id:4,lane_id:-(lanes.length+1)}]}}
 function range(a,b,step){const out=[];for(let v=a;v<=b;v+=step)out.push(v);return out}
 
 // ---------- scenario profiles ----------
@@ -50,7 +55,7 @@ const TUNING={
  cargo:{cruise:58,lead:null,gap:9,wide:28,onset:10,horn:.4}};
 const FEEDBACK={horn:'경적을 한 번 울렸어요. 앞차의 반응을 확인하고 있어요.',widen:'서서히 감속해 앞차와의 간격을 넓히고 있어요.',merge:'왼쪽 차로의 안전한 틈을 기다리고 있어요.',pass:'왼쪽 차로를 확인하고 앞차를 지나갈 공간을 살피고 있어요.',slow:'속도를 더 낮추고 주행 상태를 확인하고 있어요.',inspect:'주변과 차량 상태를 자세히 표시하고 있어요.',announce:'외부 스피커로 먼저 건너시라고 알렸어요. 정지한 채 반응을 확인해요.',creep:'보행자가 횡단 구간을 벗어났는지 확인하고 있어요.',support:'지원 요청을 접수했어요. 차량 상태를 확인하며 안내를 기다려요.',relocate:'주변 사람이 물러나면 대기 위치를 옮겨요.',safe_stop:'정차할 공간을 확인하고 감속하고 있어요.',end_ride:'안전하게 정차할 장소를 확인하고 있어요.',maintain:'현재 차량의 대응을 유지하고 있어요.',avoid:'옆 차로를 확인하고 낙하물을 피할 공간을 살피고 있어요.',stop:'낙하물 앞에서 간격을 두고 멈추고 있어요.',delegate:'정지 후 주변 공간이 확보되면 회피해요.',highbeam:'상향등을 두 번 점멸하고 주변 흐름을 확인합니다.'};
 // result lines written for one scenario's screens (final tab, #5 S2)
-const RESULT_BY_PROFILE={night:{horn:'앞차에 경적을 한 번 울려 주의 알람을 전달했어요'}};
+const RESULT_BY_PROFILE={congestion:{merge:'1차로 상태를 확인 후 차선을 변경했어요'},night:{horn:'앞차에 경적을 한 번 울려 주의 알람을 전달했어요'}};
 const RESULT={horn:'경적을 한 번 울렸어요. 앞차의 움직임을 살피며 주행했어요.',merge:'왼쪽 차로의 공간을 확인하고 차로를 변경했어요.',pass:'왼쪽 차로로 이동해 앞차를 지나갔어요.',slow:'속도를 더 낮추고 주행 상태를 확인했어요.',inspect:'주변 위치와 현재 차량 상태를 자세히 표시했어요. 확인되지 않은 원인은 계속 살피고 있어요.',announce:'먼저 건너시라고 안내한 뒤 보행자가 횡단 구간을 벗어나는 것을 확인했어요.',creep:'보행자가 횡단 구간을 벗어난 것을 확인한 뒤 서행으로 출발했어요.',support:'지원 요청을 접수했어요. 실제 상담원 연결은 아직 확인되지 않아 현재 차량 상태를 유지해요.',relocate:'주변 사람이 물러난 뒤 다른 대기 위치로 이동해 정차했어요.',maintain:'추가 요청 없이 현재 차량의 대응을 유지했어요.',avoid:'옆 차로로 이동해 낙하물을 지나갔어요.',delegate:'정지 후 주변을 확인하고 낙하물을 피해 지나갔어요.',stop:'낙하물 앞에서 간격을 두고 기다렸어요.',highbeam:'상향등을 두 번 점멸하고 주변 흐름을 확인했어요.'};
 const CLASSIC_MAP={study_horn:'horn',study_distance:'widen',study_wait:'maintain',study_inspect:'inspect',study_stop_request:'safe_stop',study_highbeam:'highbeam',study_overtake:'pass'};
 
@@ -72,10 +77,20 @@ function prepare(profile,condition='B',presentation='midterm',language='ko',spec
   study:{phase:'idle',action:null,pending_at:null,started_at:null,observed:0,stopped:0,status:null,summary:'',feedback:'',view_seen:false,repeat_count:0,service_end:false,fixed:false}});
  attachTrial();saveSim();
 }
+// Lab S2 (20261204 drowsy lapses): normal driving between lapses; every 23 to 30 s the lead drifts slowly,
+// mostly over the left lane boundary, holds there about 13 s with small corrections, then corrects late.
+function drowsyLateral(t){
+ if(t<0)return 0;const period=26.5,k=Math.floor(t/period),u=t-k*period,side=k%3===2?.55:-1.75;
+ const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+ if(u<6)return side*ease(u/6);
+ if(u<19)return side+.18*Math.sin((u-6)*1.4);
+ if(u<22)return side*(1-ease((u-19)/3));
+ return 0;
+}
 function makeTraffic(profile){
  if(profile==='congestion')return [{id:9101,lane:WIDTH,s:118,speed:26,len:12,wid:2.6,large:true},{id:9102,lane:WIDTH,s:150,speed:27,len:9,wid:2.5,large:true},
   ...[0,1,2,3].map(i=>({id:9201+i,lane:-WIDTH,s:40+i*70,speed:90,len:4.6,wid:1.9}))];
- if(profile==='night')return [{id:9301,lane:-WIDTH,s:60,speed:72,len:4.6,wid:1.9}];
+ if(profile==='night')return [0,1,2,3].map(i=>({id:9301+i,lane:-WIDTH,s:30+i*55,speed:72+i*3,len:4.6,wid:1.9}));
  if(profile==='fog'||profile==='rattle')return [{id:9401,lane:WIDTH,s:170,speed:48,len:4.6,wid:1.9}];
  return [];
 }
@@ -232,7 +247,7 @@ function step(dt){
  sim.ego_s+=sim.speed/3.6*dt;
  sim.offset+=Math.max(-1.3*dt,Math.min(1.3*dt,sim.target_offset-sim.offset));
  if(hasLead()){sim.lead_s+=leadSpeed/3.6*dt;sim.gap=Math.max(0,sim.lead_s-sim.ego_s-4.6);
-  sim.lead_lateral=sim.profile==='night'&&sim.onset&&!sim.completed?1.25*Math.sin(sim.elapsed*.9):0}
+  sim.lead_lateral=sim.profile==='night'&&sim.onset&&!sim.completed?drowsyLateral(sim.elapsed-(sim.onsetAt??sim.elapsed)):0}
  for(const v of sim.traffic){v.s+=v.speed/3.6*dt*(driving?1:0);if(v.speed>60&&v.s>sim.ego_s+160)v.s=sim.ego_s-90-Math.random()*40}
  if(sim.ped){
   if(sim.profile==='yield'){if(sim.ped.crossing&&!sim.ped.crossed){sim.ped.right-=1.1*dt;if(sim.ped.right<-6)sim.ped.crossed=true}
@@ -268,7 +283,7 @@ function scenarioPublic(){
 function bridgeState(){
  const s={kind:'hongik-native-carla',phase:sim.phase,renderer_backend:'demo',error:sim.error,lab_rig:false,mode:sim.mode,quality:sim.quality,width:1280,height:720,
   speed_kph:live()?+sim.speed.toFixed(2):0,frames:sim.frames,frame:sim.frame,target_fps:30,measured_fps:live()?30:0,presentation:sim.presentation,condition:sim.condition,departure_ready:true,drive_guard:null,demo:true};
- if(sim.profile){s.profile=sim.profile;s.route_length_m=LENGTH;s.lane_count=4}
+ if(sim.profile){s.profile=sim.profile;s.route_length_m=LENGTH;s.lane_count=lanesFor(sim.profile).length}
  return {...s,scenario:live()?scenarioPublic():null};
 }
 function options(){
@@ -279,7 +294,7 @@ function options(){
 function navState(){
  if(!live())return {connected:false,reason:sim.error||'CARLA 도로와 차량을 준비하고 있어요.'};
  const [ex,ey,eyaw]=egoPose(),sc=scenarioPublic(),st=sim.study,midterm=sim.presentation==='midterm';
- const lanes=LANES.map((o,i)=>({id:i+1,points:range(-25,141,4).map(d=>{const [x,y,a]=sample(sim.ego_s+d,o);return {...local(x,y,a,ex,ey,eyaw),width_m:WIDTH}})}));
+ const laneSet=lanesFor(sim.profile),lanes=laneSet.map((o,i)=>({id:i+1,points:range(-25,141,4).map(d=>{const [x,y,a]=sample(sim.ego_s+d,o);return {...local(x,y,a,ex,ey,eyaw),width_m:WIDTH}})}));
  const actors=[];
  const vehicle=(id,s,lane,len,wid,label,role,speed,large)=>{const [x,y,a]=sample(s,lane),p=local(x,y,a,ex,ey,eyaw);if(p.forward_m<-45||p.forward_m>180||Math.abs(p.right_m)>25)return;
   actors.push({id,kind:'vehicle',label,role,vehicle_type:large?'large':'car',length_m:len,width_m:wid,height_m:large?3.2:1.5,speed_kmh:speed,motion_source:'demo script',world_pose:{x,y,yaw:a},...p})};
@@ -297,10 +312,10 @@ function navState(){
  let detail=`현재 속도 ${sim.speed.toFixed(0)} km/h · 앞차 간격 약 ${sim.gap.toFixed(1)} m`;
  const event={active,pending:outcome.phase!=='idle',outcome,feedback:sc.feedback,title,description:narration.text,narration,options:options(),live_detail:detail};
  const pts=range(0,LENGTH,6).map(s=>sample(s).slice(0,2));
- const data={connected:true,schema:2,map:'CARLA Town04 (demo)',source:'demo mock backend; scripted, not CARLA',frame:sim.frame,timestamp:Date.now()/1000,
-  ego:{id:1,role:'native_carla_ego',forward_m:0,right_m:0,up_m:-.4,yaw_deg:0,speed_kmh:+sim.speed.toFixed(2),lane_index:Math.max(1,Math.min(4,2+Math.round(sim.offset/WIDTH))),lane_count:4,lane_id:-2},
+ const data={connected:true,schema:2,map:mapFor(sim.profile),source:'demo mock backend; scripted, not CARLA',frame:sim.frame,timestamp:Date.now()/1000,
+  ego:{id:1,role:'native_carla_ego',forward_m:0,right_m:0,up_m:-.4,yaw_deg:0,speed_kmh:+sim.speed.toFixed(2),lane_index:Math.max(1,Math.min(laneSet.length,2+Math.round(sim.offset/WIDTH))),lane_count:laneSet.length,lane_id:-2},
   road:{id:4,lanes},lane_width_m:WIDTH,actors,destinations:[],world_pose:{x:ex,y:ey,yaw:eyaw},
-  route:{destination:{id:'trial_end',name:'목적지',point:pts.at(-1),distance_m:LENGTH,detail:'경로 안내'},points:pts,index:Math.floor(sim.ego_s/6),remaining_m:Math.round(Math.max(0,300-sim.elapsed)*30/3.6),arrived:sim.completed&&sim.completion_reason==='duration_end',off_route:false},
+  route:{destination:{id:'trial_end',name:'홍익대학교 서울캠퍼스 정문',point:pts.at(-1),distance_m:LENGTH,detail:'경로 안내'},points:pts,index:Math.floor(sim.ego_s/6),remaining_m:Math.round(Math.max(0,300-sim.elapsed)*30/3.6),arrived:sim.completed&&sim.completion_reason==='duration_end',off_route:false},
   session:{session_id:sim.session,stage:sim.elapsed>0||sim.mode==='auto'?'running':'ready',scenario:{congestion:1,night:2,fog:3}[sim.profile]||4,
    navigation:{id:sim.session+'-weaving',status:'monitoring',map_label:PROFILES[sim.profile],title,body:narration.text,research_event:event}},
   nurec:{...bridgeState(),scenario:{...sc,emergency_pending:!!sim.emergency}},renderer:'demo'};
@@ -445,7 +460,7 @@ async function route(url,init){
  if(method==='GET'){
   if(path==='/state')return json(bridgeState());
   if(path==='/api/state'){await studyReady;return json(navState())}
-  if(path==='/api/atlas')return json(atlas);
+  if(path==='/api/atlas')return json(atlasFor(sim.profile));
   if(path==='/api/library')return json({tracks:demoTracks()});
   if(path==='/api/reply'){const id=url.searchParams.get('id');if(url.searchParams.get('session')!==sim.session)return json({accepted:false,message:'주행 세션이 변경됐습니다.'});return json(sim.replies?.[id]||{accepted:false,message:'확인할 요청이 없습니다.'})}
   if(path==='/api/participant/current')return json({participant:records.current});
@@ -530,8 +545,9 @@ if(STATES[preset]&&/^\/navigation/.test(location.pathname)){
   Object.assign(sim,{phase:'live',frames:3,frozen:true,mode:p.mode||'paused',elapsed,onset:!!p.onset,onsetAt:p.onset?onset:null,
    speed:p.speed||0,lead_speed:hasLead()?T().lead:0,completed:!!p.completed,completion_reason:p.completed?'action_outcome':null,horn_count:p.horn||0,ego_s:120+elapsed*15});
   sim.lead_s=sim.ego_s+sim.desired_gap+4.6;sim.gap=sim.desired_gap;
-  if(sim.profile==='night'&&p.onset)sim.lead_lateral=.9;
-  if(p.study){const q=p.study;Object.assign(sim.study,{phase:q.phase,action:q.action,pending_at:onset+q.pending,started_at:q.started==null?null:onset+q.started,observed:q.observed||0,stopped:q.stopped||0,status:q.status||null,delay:REQUEST_DELAY});
+  if(sim.profile==='night'&&p.onset)sim.lead_lateral=-1.4;
+  if(p.study){const q=preset==='ending'&&sim.profile==='congestion'?{...p.study,action:'merge'}:p.study; // S1 result frame in the final tab shows a lane change
+  Object.assign(sim.study,{phase:q.phase,action:q.action,pending_at:onset+q.pending,started_at:q.started==null?null:onset+q.started,observed:q.observed||0,stopped:q.stopped||0,status:q.status||null,delay:REQUEST_DELAY});
    sim.last_action=q.action;if(q.status){sim.study.summary=RESULT_BY_PROFILE[sim.profile]?.[q.action]||RESULT[q.action]||'';sim.study.feedback=sim.study.summary}else sim.study.feedback=intentLine(q.action)+' 실행 전까지 취소할 수 있어요.'}
   saveSim();
  });

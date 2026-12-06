@@ -2,22 +2,22 @@
  "options": {
   "congestion": [
    {
-    "action": "study_horn",
-    "scenario_action": "request_horn",
-    "label": "클락션",
-    "detail": "경적을 길게 한 번 울린 뒤 회차를 종료해요."
+    "action": "study_widen",
+    "scenario_action": "request_widen",
+    "label": "서행 상태 유지하기",
+    "detail": "차량의 현재 판단에 따른 주행 상태를 유지해요"
    },
    {
     "action": "study_merge",
     "scenario_action": "request_merge",
-    "label": "1차로로 진입하기",
-    "detail": "왼쪽에 안전한 틈이 생길 때까지 기다린 뒤 천천히 진입해요."
+    "label": "1차로로 차선 변경하기",
+    "detail": "안전한 공간이 확보되면 1차로로 이동해요"
    },
    {
-    "action": "study_end_ride",
-    "scenario_action": "request_end_ride",
-    "label": "근처에서 내리기",
-    "detail": "안전하게 정차할 장소를 확인하고 이용을 마쳐요."
+    "action": "study_highbeam",
+    "scenario_action": "request_highbeam",
+    "label": "앞차에 상향등 깜빡이기",
+    "detail": "상향등을 한 번 깜빡여 전방 차량에 가속 신호를 보내요"
    }
   ],
   "fog": [
@@ -42,12 +42,6 @@
   ],
   "night": [
    {
-    "action": "study_horn",
-    "scenario_action": "request_horn",
-    "label": "앞차에 경적 울리기",
-    "detail": "경적을 한 번 울려 앞차에게 주의 알림을 보내요"
-   },
-   {
     "action": "study_widen",
     "scenario_action": "request_widen",
     "label": "안전거리 넓혀 유지하기",
@@ -60,10 +54,10 @@
     "detail": "안전한 공간이 확보되면 옆 차로로 이동해 이상 주행 차량을 지나가요"
    },
    {
-    "action": "study_safe_stop",
-    "scenario_action": "request_safe_stop",
-    "label": "갓길에서 잠시 기다리기",
-    "detail": "정차할 공간을 확인하고 위험 차량이 멀어지길 기다려요."
+    "action": "study_horn",
+    "scenario_action": "request_horn",
+    "label": "앞차에 경적 울리기",
+    "detail": "경적을 한 번 울려 앞차에게 주의 알림을 보내요"
    }
   ],
   "yield": [
@@ -156,8 +150,9 @@
  "copy": {
   "congestion": [
    "전방에 차량 정체가 지속되고 있어요",
-   "앞차와 오른쪽 대형차는 느리게 가고, 왼쪽 차로에는 빠른 차량이 이어지고 있어요.",
-   "앞차와 거리를 유지하고 왼쪽 차로의 진입 공간을 확인하고 있어요."
+   "앞차와 오른쪽 대형차는 느리게 가고, 왼쪽 차로에는 빠른 차량이 이어지고 있어요",
+   "앞차와 거리를 유지하고 왼쪽 차로의 진입 공간을 확인하고 있어요",
+   "전방에 서행 차량으로 막혀 있어요"
   ],
   "fog": [
    "짙은 안개 때문에 천천히 가고 있어요",
@@ -283,40 +278,40 @@
      {
       "action": "study_widen",
       "scenario_action": "request_widen",
-      "label": "앞차랑 거리 좀 더 둬 줘",
-      "detail": "서서히 감속해 앞차와 간격을 확보해요."
+      "label": "서행 상태 유지하기",
+      "detail": "차량의 현재 판단에 따른 주행 상태를 유지해요"
      },
      {
       "action": "study_merge",
       "scenario_action": "request_merge",
-      "label": "틈 나면 바로 1차로로 가 줘",
-      "detail": "안전한 공간이 확보되면 이동해요."
+      "label": "1차로로 차선 변경하기",
+      "detail": "안전한 공간이 확보되면 1차로로 이동해요"
      },
      {
-      "action": "study_horn",
-      "scenario_action": "request_horn",
-      "label": "경적 한 번 울려 줘",
-      "detail": "앞차에 경적을 한 번 울려요."
+      "action": "study_highbeam",
+      "scenario_action": "request_highbeam",
+      "label": "앞차에 상향등 깜빡이기",
+      "detail": "상향등을 한 번 깜빡여 전방 차량에 가속 신호를 보내요"
      }
     ],
     [
      {
-      "action": "study_horn",
-      "scenario_action": "request_horn",
-      "label": "경적 한 번 울려 줘",
-      "detail": "앞차에 경적을 한 번 울려요."
+      "action": "study_highbeam",
+      "scenario_action": "request_highbeam",
+      "label": "앞차에 상향등 깜빡이기",
+      "detail": "상향등을 한 번 깜빡여 전방 차량에 가속 신호를 보내요"
      },
      {
       "action": "study_widen",
       "scenario_action": "request_widen",
-      "label": "앞차랑 거리 좀 더 둬 줘",
-      "detail": "서서히 감속해 앞차와 간격을 확보해요."
+      "label": "서행 상태 유지하기",
+      "detail": "차량의 현재 판단에 따른 주행 상태를 유지해요"
      },
      {
       "action": "study_merge",
       "scenario_action": "request_merge",
-      "label": "틈 나면 바로 1차로로 가 줘",
-      "detail": "안전한 공간이 확보되면 이동해요."
+      "label": "1차로로 차선 변경하기",
+      "detail": "안전한 공간이 확보되면 1차로로 이동해요"
      }
     ]
    ],
@@ -325,40 +320,40 @@
      {
       "action": "study_widen",
       "scenario_action": "request_widen",
-      "label": "거리 더 넓혀 줘",
-      "detail": "서서히 감속해 앞차와 간격을 확보해요."
+      "label": "안전거리 넓혀 유지하기",
+      "detail": "차량의 현재 판단에 따른 주행 상태를 유지해요"
      },
      {
       "action": "study_pass",
       "scenario_action": "request_pass",
-      "label": "안전할 때 앞질러 가 줘",
-      "detail": "안전한 공간이 확보되면 이동해요."
+      "label": "옆 차로로 추월하기",
+      "detail": "안전한 공간이 확보되면 옆 차로로 이동해 이상 주행 차량을 지나가요"
      },
      {
       "action": "study_horn",
       "scenario_action": "request_horn",
-      "label": "경적 한 번 울려 줘",
-      "detail": "앞차에 경적을 한 번 울려요."
+      "label": "앞차에 경적 울리기",
+      "detail": "경적을 한 번 울려 앞차에게 주의 알림을 보내요"
      }
     ],
     [
      {
       "action": "study_horn",
       "scenario_action": "request_horn",
-      "label": "경적 한 번 울려 줘",
-      "detail": "앞차에 경적을 한 번 울려요."
+      "label": "앞차에 경적 울리기",
+      "detail": "경적을 한 번 울려 앞차에게 주의 알림을 보내요"
      },
      {
       "action": "study_widen",
       "scenario_action": "request_widen",
-      "label": "거리 더 넓혀 줘",
-      "detail": "서서히 감속해 앞차와 간격을 확보해요."
+      "label": "안전거리 넓혀 유지하기",
+      "detail": "차량의 현재 판단에 따른 주행 상태를 유지해요"
      },
      {
       "action": "study_pass",
       "scenario_action": "request_pass",
-      "label": "안전할 때 앞질러 가 줘",
-      "detail": "안전한 공간이 확보되면 이동해요."
+      "label": "옆 차로로 추월하기",
+      "detail": "안전한 공간이 확보되면 옆 차로로 이동해 이상 주행 차량을 지나가요"
      }
     ]
    ]
