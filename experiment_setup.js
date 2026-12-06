@@ -87,34 +87,21 @@ let dashboard=null,editing=null,saving=false,loading=false;
 const profileName=profile=>profile==='congestion'?'S1 정체':'S2 졸음운전';
 const roundName=round=>profileName(round.profile)+', '+(round.condition==='AI_ON'?'AI O':'AI X');
 
-async function request(body){
- const response=await fetch(path,body?{
+async function request(body,endpoint=path){
+ const response=await fetch(endpoint,body?{
   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
  }:{cache:'no-store'});
  const data=await response.json();
  if(!response.ok||data.error)throw Error(data.error||'기록 서버 연결을 확인해 주세요.');
  return data;
 }
-const displayPath='/api/experiment/interview-question',recordingPath='/api/experiment/interview-recording';
-const recordingState=$('interview-recording-state'),recordingTime=$('interview-recording-time');
-const stopAudio=$('stop-interview-audio'),endQuestion=$('end-interview-question');
+const displayPath='/api/experiment/interview-question';
+const displayStatus=$('interview-display-status'),endQuestion=$('end-interview-question');
 let activeQuestion=null,changingQuestion=false;
 const sameQuestion=(a,b)=>a.id===b.id&&a.trial_id===b.trial_id;
 
-async function interviewRequest(url,body){
- const response=await fetch(url,body?{method:'POST',body,headers:body instanceof FormData?undefined:{'Content-Type':'application/json'}}:{cache:'no-store'});
- if(!response.ok){
-  const data=await response.json();
-  throw Error(data.error||'인터뷰 요청을 처리하지 못했어요.');
- }
- return response;
-}
-function updateRecordingState(message=''){
- recordingState.textContent=message;
- const recording=activeQuestion?.recorder?.state==='recording';
- recordingState.dataset.recording=String(recording);
- recordingTime.hidden=!recording;
- stopAudio.hidden=!recording;
+function updateQuestionControls(message=''){
+ displayStatus.textContent=message;
  endQuestion.hidden=!activeQuestion;
  endQuestion.disabled=changingQuestion;
  for(const row of editing?.rows||[]){
@@ -122,142 +109,37 @@ function updateRecordingState(message=''){
   row.show.disabled=changingQuestion;
  }
 }
-function updateRecordingTime(){
- const started=activeQuestion?.startedAt;
- if(!started)return;
- const seconds=Math.floor((Date.now()-started)/1000);
- recordingTime.textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
-}
-setInterval(updateRecordingTime,250);
-
-async function beginRecording(current){
- let stream;
- try{
-  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error('Microphone unavailable');
-  stream=await navigator.mediaDevices.getUserMedia({audio:true});
-  if(activeQuestion!==current||current.clearing||changingQuestion||!dialog.open){
-   stream.getTracks().forEach(track=>track.stop());
-   return;
-  }
-  const recorder=new MediaRecorder(stream);
-  const chunks=[];
-  recorder.addEventListener('dataavailable',event=>{if(event.data.size)chunks.push(event.data)});
-  current.result=new Promise(resolve=>{
-   recorder.addEventListener('stop',()=>{
-    stream.getTracks().forEach(track=>track.stop());
-    resolve(new Blob(chunks,{type:recorder.mimeType||chunks[0]?.type}));
-   },{once:true});
-   recorder.addEventListener('error',()=>{
-    stream.getTracks().forEach(track=>track.stop());
-    resolve(null);
-    if(activeQuestion===current)updateRecordingState('녹음 안 됨');
-   },{once:true});
-  });
-  recorder.start();
-  current.recorder=recorder;
-  current.startedAt=Date.now();
-  updateRecordingTime();
-  updateRecordingState('녹음 중');
- }catch{
-  stream?.getTracks().forEach(track=>track.stop());
-  if(activeQuestion===current)updateRecordingState('질문 표시 중, 녹음 안 됨');
- }
-}
-function finishRecording(current){
- if(current?.upload)return current.upload;
- if(!current?.recorder||current.recorder.state!=='recording')return;
- current.recorder.stop();
- const endedAt=Date.now();
- updateRecordingState('녹음 저장 중');
- current.upload=(async()=>{
-  const audio=await current.result;
-  if(!audio?.size){updateRecordingState('녹음 안 됨');return}
-  const body=new FormData();
-  body.set('audio',audio);
-  body.set('owner',current.owner);
-  body.set('presentation_id',current.presentationId);
-  body.set('started_utc',new Date(current.startedAt).toISOString());
-  body.set('ended_utc',new Date(endedAt).toISOString());
-  try{
-   const response=await interviewRequest(recordingPath,body);
-   const recording=await response.json();
-   const row=editing?.rows.find(row=>sameQuestion(row.question,current.question));
-   if(row&&editing===current.editor){row.listen.hidden=false;row.listen.title=recording.file_name}
-   updateRecordingState('녹음 저장 완료');
-  }catch(e){updateRecordingState('녹음을 저장하지 못했어요. '+e.message)}
- })();
- return current.upload;
-}
 function clearQuestion(){
  const current=activeQuestion;
  if(!current)return;
  if(current.clearing)return current.clearing;
- current.clearing=(async()=>{
-  await finishRecording(current);
-  const body=JSON.stringify({owner:current.owner,action:'clear',presentation_id:current.presentationId});
-  await interviewRequest(displayPath,body);
-  if(activeQuestion===current){activeQuestion=null;updateRecordingState()}
- })().finally(()=>{current.clearing=null});
+ current.clearing=request({owner:current.owner,action:'clear',presentation_id:current.presentationId},displayPath)
+  .then(()=>{if(activeQuestion===current){activeQuestion=null;updateQuestionControls()}})
+  .finally(()=>{current.clearing=null});
  return current.clearing;
 }
 async function showQuestion(row){
  if(changingQuestion||row.field.hidden||!editing)return;
  const editor=editing,{question}=row;
  changingQuestion=true;
- updateRecordingState();
+ updateQuestionControls();
+ let message='';
  try{
   if(activeQuestion?.clearing)await activeQuestion.clearing;
-  else await finishRecording(activeQuestion);
   if(editing!==editor||!dialog.open||!row.field.isConnected||row.field.hidden)return;
   const selected=editor.rows.find(row=>row.question.id==='X3a')?.read();
-  const body=JSON.stringify({owner:editor.owner,action:'show',trial_id:editor.id,question_id:question.id,question_trial_id:question.trial_id,wanted:selected});
-  const response=await interviewRequest(displayPath,body);
-  const result=await response.json();
-  const current={owner:editor.owner,question,editor,presentationId:result.presentation_id};
-  activeQuestion=current;
-  if(editing!==editor||!dialog.open||row.field.hidden){await clearQuestion();return}
-  changingQuestion=false;
-  updateRecordingState('질문 표시 중, 마이크 준비 중');
-  beginRecording(current);
- }catch(e){updateRecordingState(e.message)}
- finally{
-  changingQuestion=false;
-  endQuestion.disabled=false;
-  for(const row of editing?.rows||[])row.show.disabled=false;
- }
+  const result=await request({owner:editor.owner,action:'show',trial_id:editor.id,question_id:question.id,question_trial_id:question.trial_id,wanted:selected},displayPath);
+  activeQuestion={owner:editor.owner,question,presentationId:result.presentation_id};
+  if(editing!==editor||!dialog.open||row.field.hidden)await clearQuestion();
+ }catch(e){message=e.message}
+ finally{changingQuestion=false;updateQuestionControls(message)}
 }
 async function dismissQuestion(){
  try{await clearQuestion()}
- catch(e){updateRecordingState(e.message)}
+ catch(e){updateQuestionControls(e.message)}
 }
-stopAudio.onclick=()=>finishRecording(activeQuestion);
 endQuestion.onclick=dismissQuestion;
 
-async function listenToRecording(row){
- const editor=editing;
- const params=new URLSearchParams({owner:editor.owner,question_id:row.question.id});
- if(editor.id)params.set('trial_id',editor.id);
- if(row.question.trial_id)params.set('question_trial_id',row.question.trial_id);
- row.listen.disabled=true;
- try{
-  const response=await interviewRequest(recordingPath+'?'+params);
-  const audio=await response.blob();
-  if(editing!==editor||!row.field.isConnected)return;
-  const url=URL.createObjectURL(audio);
-  if(row.audio.src)URL.revokeObjectURL(row.audio.src);
-  row.audio.src=url;row.audio.hidden=false;
-  await row.audio.play();
- }catch(e){status.textContent=e.message}
- finally{row.listen.disabled=false}
-}
-function releaseAudio(){
- for(const audio of fields.querySelectorAll('audio[src]')){
-  audio.pause();
-  URL.revokeObjectURL(audio.src);
-  audio.removeAttribute('src');
-  audio.hidden=true;
- }
-}
 function updateDashboard(data){
  const changed=JSON.stringify(dashboard?.trials)!==JSON.stringify(data.trials);
  if(editing&&editing.owner!==data.owner&&dialog.open)endInterview();
@@ -281,7 +163,7 @@ function updateDashboard(data){
   const questions=data.trials.find(t=>t.id===editing.id)?.schema.questions;
   if(questions&&questions.map(q=>q.id).join()!==editing.rows.map(row=>row.question.id).join()){
    const answers=readAnswers(false);
-   renderFields(questions,answers,data.trials.find(t=>t.id===editing.id)?.record?.recordings);
+   renderFields(questions,answers);
   }
  }
 }
@@ -320,8 +202,7 @@ function rankControl(question,value){
  update();
  return {element:group,value:()=>[...order]};
 }
-function renderFields(questions,answers,recordings={}){
- releaseAudio();
+function renderFields(questions,answers){
  fields.replaceChildren();
  editing.rows=questions.map(question=>{
   const field=document.createElement('fieldset'),legend=document.createElement('legend'),id=document.createElement('span');
@@ -357,20 +238,16 @@ function renderFields(questions,answers,recordings={}){
    input.setAttribute('aria-label',question.label);field.append(input);
    read=()=>input.value.trim();
   }
-  const media=document.createElement('div'),show=document.createElement('button'),listen=document.createElement('button'),audio=document.createElement('audio');
-  media.className='interview-media';
-  show.type=listen.type='button';show.className=listen.className='btn-secondary';
-  show.textContent='질문 띄우기';listen.textContent='녹음 듣기';
+  const actions=document.createElement('div'),show=document.createElement('button');
+  actions.className='interview-question-actions';
+  show.type='button';show.className='btn-secondary';
+  show.textContent='질문 띄우기';
   show.setAttribute('aria-pressed',String(Boolean(activeQuestion&&sameQuestion(activeQuestion.question,question))));
   show.disabled=changingQuestion;
-  const recording=question.trial_id?recordings[question.id]?.[question.trial_id]:recordings[question.id];
-  listen.hidden=!recording;listen.title=recording?.file_name||'';
-  audio.controls=true;audio.hidden=true;
-  media.append(show,listen,audio);field.append(media);
+  actions.append(show);field.append(actions);
   fields.append(field);
-  const row={question,field,read,show,listen,audio};
+  const row={question,field,read,show};
   show.onclick=()=>showQuestion(row);
-  listen.onclick=()=>listenToRecording(row);
   return row;
  });
  updateConditions();
@@ -404,16 +281,15 @@ function openInterview(id=null){
  const display=dashboard.display;
  if(!activeQuestion&&display?.trial_id===id){
   const question=source.questions.find(q=>q.id===display.question_id&&q.trial_id===display.question_trial_id);
-  if(question)activeQuestion={owner:editing.owner,question,editor:editing,presentationId:display.presentation_id};
+  if(question)activeQuestion={owner:editing.owner,question,presentationId:display.presentation_id};
  }
- renderFields(source.questions,source.record?.answers||{},source.record?.recordings);
- updateRecordingState(activeQuestion?'질문 표시 중':'');
+ renderFields(source.questions,source.record?.answers||{});
+ updateQuestionControls();
  dialog.showModal();
 }
 closing.onclick=()=>openInterview();
 function endInterview(){
  editing=null;
- releaseAudio();
  dismissQuestion();
  if(dialog.open)dialog.close();
 }

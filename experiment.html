@@ -25,13 +25,12 @@ main{max-width:1228px;margin:34px auto 64px;padding:0 24px}.hero h1{font-size:29
 #interview-fields input[type=radio]{height:auto!important;accent-color:var(--fg)}
 #interview-fields .muted{margin:0 0 8px}
 #interview-cards button{height:auto!important;min-height:64px!important;flex:1 1 150px;white-space:normal;text-align:left;justify-content:space-between;gap:10px}
-#interview-cards button[aria-pressed=true],.interview-media button[aria-pressed=true]{background:var(--blue-bg)!important;border-color:var(--blue)!important;color:var(--blue)!important}
-.interview-actions,.interview-media{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#interview-cards button[aria-pressed=true],.interview-question-actions button[aria-pressed=true]{background:var(--blue-bg)!important;border-color:var(--blue)!important;color:var(--blue)!important}
+.interview-actions,.interview-question-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #interview-live{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-top:14px;padding:12px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-ctl)}
 #interview-live p{flex-basis:100%;margin:0;font-size:13px;color:var(--fg2)}
-#interview-recording-state[data-recording=true]{color:var(--red);font-weight:600}
-.interview-media{margin-top:10px}
-.interview-media audio{width:min(100%,320px);height:36px}
+#interview-display-status:empty{display:none}
+.interview-question-actions{margin-top:10px}
 #interview-dialog [hidden]{display:none!important}
 #open-final[hidden]{display:none}
 </style><link rel="stylesheet" href="/vendor/ko-typeset.css"><script src="/vendor/ko-typeset.js" defer></script><link rel="stylesheet" href="/vendor/operator-geist.css"></head><body class="op-exp">
@@ -51,11 +50,10 @@ main{max-width:1228px;margin:34px auto 64px;padding:0 24px}.hero h1{font-size:29
 </section>
 <dialog id="interview-dialog" aria-labelledby="interview-title">
 <header><h2 id="interview-title"></h2><button type="button" class="btn-secondary" id="close-interview">닫기</button></header>
-<div id="interview-live">
-<p>참가자에게 “다음 질문은 말로 대답해 주시면 됩니다”라고 안내하세요.</p>
-<span id="interview-recording-state" role="status"></span>
-<time id="interview-recording-time" hidden></time>
-<button type="button" class="btn-secondary" id="stop-interview-audio" hidden>녹음 끝</button>
+<div id="interview-live" data-ko="off">
+<p>인터뷰를 시작하기 전에 폰 녹음을 켜 주세요.</p>
+<p>참가자에게 "다음 질문은 말로 대답해 주시면 됩니다"라고 안내하세요.</p>
+<span id="interview-display-status" role="status"></span>
 <button type="button" class="btn-secondary" id="end-interview-question" hidden>질문 내리기</button>
 </div>
 <form id="interview-form">
