@@ -419,28 +419,25 @@ function participantTrials(data){
  const owner=records.current?.id;
  return data.trials.filter(t=>t.participant_id===owner&&t.experiment_index>0&&t.experiment_finished_utc);
 }
-function eventSource(event){
- try{return JSON.parse(event.details||'{}').client_event?.input_source}catch{return undefined}
+function isPanelEvent(event){
+ try{return JSON.parse(event.details||'{}').client_event?.source==='hongik_click_panel'}catch{return false}
 }
 function roundFacts(data,trial){
  const events=data.events.filter(e=>e.trial_id===trial.id);
- const isDirect=e=>['voice','text'].includes(eventSource(e));
  const opened=events.some(e=>e.event==='navigation_study_open');
- const buttonChoices=events.filter(e=>e.event==='navigation_study_choice'&&!isDirect(e));
- const direct=events.some(e=>e.event==='experiment_free_request'||(e.event==='navigation_execution_confirmed'&&isDirect(e)));
+ const buttonChoices=events.filter(e=>e.event==='navigation_study_choice'&&isPanelEvent(e));
  let selected=false,confirmed=false,executed=false;
  for(const e of events){
-  if(e.event==='navigation_study_choice'&&!isDirect(e))selected=true;
-  if(e.event==='navigation_study_cancel')selected=false;
-  if(e.event==='navigation_execution_confirmed'){confirmed=true;selected=false}
+  if(e.event==='navigation_study_choice'&&isPanelEvent(e))selected=true;
+  if(e.event==='navigation_study_cancel'&&isPanelEvent(e))selected=false;
+  if(e.event==='navigation_execution_confirmed'&&isPanelEvent(e)&&selected){confirmed=true;selected=false}
   if(e.event==='request_execution_started'&&confirmed){executed=true;confirmed=false}
   if(e.event==='request_cancelled_before_execution')confirmed=false;
  }
  return {
   unopened:!opened,
-  explainedOnly:opened&&!buttonChoices.length&&!direct,
+  explainedOnly:opened&&!buttonChoices.length,
   intervened:executed||confirmed||selected,
-  direct,
   offFirst:data.trials.some(t=>t.participant_id===trial.participant_id&&t.profile===trial.profile&&t.experiment_index>0&&t.condition==='AI_OFF'&&t.experiment_finished_utc&&t.experiment_finished_utc<=trial.created_utc),
   notice_s:events.find(e=>e.event==='navigation_study_presented')?.elapsed_s,
   press_s:events.find(e=>e.event==='navigation_study_open'||buttonChoices.includes(e))?.elapsed_s
@@ -448,7 +445,7 @@ function roundFacts(data,trial){
 }
 const roundKey=t=>['A','AI_OFF'].includes(t.condition)?'off':'on';
 const emptySchema={questions:[]};
-function roundSchema(data,trial,experiment,audience){
+function roundSchema(data,trial,experiment,audience,storedAnswers){
  const key=roundKey(trial);
  const legacy=study?.survey?.legacy?.[key]||emptySchema;
  if(!experiment)return legacy;
@@ -456,7 +453,7 @@ function roundSchema(data,trial,experiment,audience){
  const facts=roundFacts(data,trial);
  const tabletRecord=data.surveys?.[trial.id];
  const gates={...facts,sawNotice:tabletRecord?.submitted_utc&&tabletRecord.answers.O1a==='yes'};
- const questions=schema.questions.filter(q=>q.audience===audience&&(!q.when||q.when==='wanted'||gates[q.when]));
+ const questions=schema.questions.filter(q=>q.audience===audience&&(!q.when||q.when==='wanted'||gates[q.when]||Object.hasOwn(storedAnswers||{},q.id)));
  return {...schema,questions};
 }
 function cleanAnswer(q,value){
@@ -523,12 +520,18 @@ function closingQuestions(data,trials){
  }
  return questions;
 }
-function interviewRecord(questions,answers){
- const clean={};
+function interviewRecord(questions,answers,previous={},allQuestions=questions){
+ const known=new Set(allQuestions.map(q=>q.id));
+ const clean=Object.fromEntries(Object.entries(previous).filter(([id])=>!known.has(id)));
  for(const q of questions){
   if(q.when==='wanted'&&clean.X3a!=='yes')continue;
-  const value=cleanAnswer(q,q.trial_id?answers[q.id]?.[q.trial_id]:answers[q.id]);
+  let value=cleanAnswer(q,q.trial_id?answers[q.id]?.[q.trial_id]:answers[q.id]);
   if(value===undefined)continue;
+  const oldRank=previous[q.id];
+  if(q.kind==='rank'&&Array.isArray(oldRank)&&oldRank.length>value.length){
+   const retained=oldRank.filter(card=>q.options.includes(card));
+   if(retained.length===value.length&&retained.every((card,i)=>card===value[i]))value=oldRank;
+  }
   if(q.trial_id)(clean[q.id]??={})[q.trial_id]=value;
   else clean[q.id]=value;
  }
@@ -550,14 +553,11 @@ function questionnaires(body){
    const trial=trials.find(t=>t.id===body.trial_id);
    if(!trial)throw Error('끝난 회차를 선택해 주세요.');
    const previous=data.interviews[trial.id]?.answers||{};
-   const known=new Set(study.survey[roundKey(trial)].questions.map(q=>q.id));
-   const retired=Object.fromEntries(Object.entries(previous).filter(([id])=>!known.has(id)));
-   const record=interviewRecord(roundSchema(data,trial,true,'operator').questions,body.answers||{});
-   record.answers={...retired,...record.answers};
-   data.interviews[trial.id]=record;
+   const schema=study.survey[roundKey(trial)];
+   data.interviews[trial.id]=interviewRecord(roundSchema(data,trial,true,'operator').questions,body.answers||{},previous,schema.questions);
   }else if(body.action==='save-closing'){
    if(!ready)throw Error('모든 주행이 끝나면 기록할 수 있어요.');
-   data.closingInterviews[owner]=interviewRecord(questions,body.answers||{});
+   data.closingInterviews[owner]=interviewRecord(questions,body.answers||{},data.closingInterviews[owner]?.answers,study.survey.retrospective.questions);
   }else if(body.action==='start-final'){
    if(!ready||!data.closingInterviews[owner])throw Error('주행과 녹화 인터뷰를 마쳐 주세요.');
    data.finalSurveys[owner]??={session_id:uid(),started_utc:utc()};
@@ -710,9 +710,11 @@ async function route(url,init){
    const id=url.searchParams.get('trial'),trial=records.trials.find(t=>t.id===id),record=records.surveys?.[id]||null;
    if(!trial)return json({record,schema:emptySchema});
    const oldScale=record?.schema_version==='2026-12-06';
-   const modern=record?oldScale||record.schema_version===study?.survey?.[roundKey(trial)]?.version:trial.experiment_index>0;
-   const schema=roundSchema(records,trial,modern,'tablet');
-   if(oldScale)return json({record,schema:{...schema,version:record.schema_version,questions:schema.questions.map(q=>q.id==='O4b'?{...q,kind:'five'}:q)}});
+   const originalConditions=oldScale||record?.schema_version==='2026-12-07';
+   const modern=record?originalConditions||record.schema_version===study?.survey?.[roundKey(trial)]?.version:trial.experiment_index>0;
+   const schema=roundSchema(records,trial,modern,'tablet',originalConditions?record.answers:undefined);
+   if(originalConditions)schema.version=record.schema_version;
+   if(oldScale)schema.questions=schema.questions.map(q=>q.id==='O4b'?{...q,kind:'five'}:q);
    return json({record,schema});
   }
   if(path==='/admin/api/events')return json(records.events.filter(e=>e.trial_id===url.searchParams.get('trial')));

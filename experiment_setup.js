@@ -177,7 +177,7 @@ async function refresh(){
 }
 
 function rankControl(question,value){
- const order=Array.isArray(value)?[...value]:[];
+ const order=Array.isArray(value)?[...new Set(value.filter(card=>question.options.includes(card)))]:[];
  const group=document.createElement('div');
  group.id='interview-cards';
  const buttons=question.options.map(option=>{
@@ -269,7 +269,7 @@ function readAnswers(validate=true){
   if(field.hidden)continue;
   const value=read();
   if(value===undefined||value===''||(Array.isArray(value)&&!value.length))continue;
-  if(validate&&question.kind==='rank'&&value.length!==question.options.length)throw Error('카드 3장의 순위를 모두 정해 주세요.');
+  if(validate&&question.kind==='rank'&&value.length!==question.options.length)throw Error('카드 '+question.options.length+'장의 순위를 모두 정해 주세요.');
   if(question.trial_id)(result[question.id]??={})[question.trial_id]=value;
   else result[question.id]=value;
  }
