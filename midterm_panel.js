@@ -666,7 +666,16 @@ function update(d){
  pane.dataset.covered=String(dialogOpen||waiting||ending||survey);
  if(survey)body.classList.add('post-drive');else if(!ending)body.classList.remove('post-drive');
  const lane=$('lane');if(lane&&lane.innerHTML.includes('왼쪽부터'))lane.innerHTML=lane.innerHTML.replace(' · 왼쪽부터','');
- const back=$('research-close');if(back&&back.dataset.back!=='1'){back.dataset.back='1';back.textContent='‹ 뒤로 가기';back.setAttribute('aria-label','뒤로 가기')}
+ // After a choice runs (applying, 20 s observation, stopping) the pane shows the final 2008:6506 layout.
+ const dlg=$('research-dialog'),progress=dialogOpen&&!off&&['applying','observing','stopping'].includes(st);
+ let pv=$('research-progress');
+ if(!pv&&dlg){dlg.insertAdjacentHTML('beforeend','<section id="research-progress" hidden aria-live="polite"><h2>요청을 확인했어요</h2><p id="prog-request"></p><dl id="prog-summary"><dt>상황</dt><dd id="prog-situation"></dd><dt>결과</dt><dd id="prog-result"></dd></dl></section>');pv=$('research-progress')}
+ if(pv){pv.hidden=!progress;body.classList.toggle('progress-view',progress);
+  if(progress){const act=String(ev?.study?.action||'').replace(/^study_/,''),o=ev?.outcome||{};
+   $('prog-request').textContent=(ev?.options||[]).find(x=>x.action==='study_'+act)?.label||window.HongikRequestName?.(act)||'';
+   $('prog-situation').textContent=ev?.headline||ev?.title||'';
+   $('prog-result').textContent=o.summary||'요청한 대응을 진행하고 있어요'}}
+ const back=$('research-close'),backText=progress?'‹ 메인 홈':'‹ 뒤로 가기';if(back&&back.textContent!==backText){back.textContent=backText;back.setAttribute('aria-label',backText.slice(2))}
  const req=$('experiment-request'),opts=$('research-options');
  if(!dialogOpen||opts?.hidden&&!body.classList.contains('typing'))body.classList.remove('direct-mode');
  {const tt=$('track-title')?.textContent||'',picked=Boolean(tt)&&tt!=='음악을 선택하세요',ar=$('track-artist')?.textContent||'';$('footer-track').textContent=picked?tt+(ar?' - '+ar:''):'재생 중인 음악이 없습니다';nowBar.classList.toggle('picked',picked);$('footer-album').style.setProperty('--album',picked&&$('current-art')?.style.background||'#d9d9d9')}
