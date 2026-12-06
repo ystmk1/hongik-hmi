@@ -635,6 +635,10 @@ function command(body){
   schedule(chosen.scenario_action?chosen.scenario_action.slice(8):CLASSIC_MAP[action]||'maintain');
   if(sim.presentation!=='midterm'){execute();st.phase='applying'}
   message=st.feedback;sim.options_open=false;sim.choice=null;
+ }else if(action==='study_fixed_help_record'){
+  if(sim.completed)throw Error('주행이 끝났습니다. 처음으로 돌아간 뒤 다시 선택해 주세요.');
+  log('navigation_study_fixed_help',{action:'study_fixed_help',client_event:details});
+  message='요청을 기록했어요';
  }else if(['study_fixed_help','study_fixed_stop','study_cancel_pending','study_view_opened','study_repeat','study_horn_finished'].includes(action)){
   if(action==='study_horn_finished'){message='경적 재생을 확인했어요.'}else
   if(action==='study_cancel_pending')message=cancelStudy();
