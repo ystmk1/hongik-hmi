@@ -250,7 +250,7 @@ function close(){
  launch.setAttribute('aria-expanded','false');lastFocus?.focus();render();
 }
 async function choose(option){
- if(countdown){if(countdown.option.action===option?.action)return;clearTimeout(countdown.timer);countdown=null;phase='options'}
+ if(countdown){if(countdown.option.action===option?.action){await undoCountdown();return}clearTimeout(countdown.timer);countdown=null;phase='options'}
  if(!option||busy||!optionsReady||!event?.active||event.pending||option.disabled)return;
  stopSpeech();
  const token=generation;busy=true;render();
