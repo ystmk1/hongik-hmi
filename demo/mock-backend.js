@@ -70,6 +70,21 @@ let sim=readJSON(sessionStorage,SESSION,null);
 let speedFactor=1;
 function blankSim(){return {phase:'choose',mode:'paused',quality:'high',profile:null,condition:'B',presentation:'midterm',language:'ko',error:null,frames:0,frame:0,preparingAt:0}}
 if(!sim)sim=blankSim();
+// An operator tab can select the next round while the passenger tab is still on its survey.
+const experimentRounds=new BroadcastChannel('hmi-demo-experiment-rounds');
+experimentRounds.onmessage=({data})=>{
+ if(!location.pathname.startsWith('/navigation')||query.has('state')||!sim.exp||!sim.completed)return;
+ refreshRecords();
+ const current=records.trials.find(t=>t.id===sim.trialId);
+ if((current?.participant_id||null)!==data.participantId||sim.session===data.sim.session)return;
+ sim=data.sim;
+ if(data.testTrial){
+  testRecords.trials.push(data.testTrial);
+  saveTestRecords();
+ }
+ saveSim();
+};
+
 function saveSim(){try{sessionStorage.setItem(SESSION,JSON.stringify(sim))}catch{}}
 function prepare(profile,condition='B',presentation='midterm',language='ko',spec=null){
  const t=TUNING[profile];
@@ -678,7 +693,20 @@ let last=performance.now();
 setInterval(()=>{
  const now=performance.now(),dt=Math.min(.25,(now-last)/1000)*speedFactor;last=now;
  if(sim.phase==='preparing'&&Date.now()-sim.preparingAt>1200){sim.phase='live';sim.frames=3;
-  if(sim.openNav){sim.openNav=false;saveSim();if(!/^\/navigation/.test(location.pathname)){location.assign('/navigation');return}}}
+  if(sim.openNav){
+   sim.openNav=false;
+   saveSim();
+   if(/^\/experiment(?:\.html)?$/.test(location.pathname)&&sim.exp){
+    refreshRecords();
+    const trial=records.trials.find(t=>t.id===sim.trialId);
+    experimentRounds.postMessage({
+     sim,participantId:trial?.participant_id||null,
+     testTrial:sim.trialId?null:testRecords.trials.find(t=>t.id===sim.session)
+    });
+   }
+   if(!/^\/navigation/.test(location.pathname)){location.assign('/navigation');return}
+  }
+ }
  if(sim.frozen)return;
  const n=Math.max(1,Math.round(speedFactor));for(let i=0;i<n;i++)step(dt/n);
  saveSim();
