@@ -51,10 +51,10 @@
   try{const s=await get('/state');await post('/api/experiment/end',{session_id:s.scenario?.session});$('status').textContent='회차 중단, 감속 정차 중'}catch(e){$('status').textContent=e.message}
  };
  function syncText(s){
-  if(s.error)return 'Drive 동기화 오류 · PC 원본은 유지됩니다';
-  if(s.state==='written-to-drive-folder')return 'Drive 동기화 폴더에 복사 완료 · 클라우드 업로드는 Drive 앱에서 확인';
-  if(s.state==='waiting-for-drive-desktop')return 'PC 저장 중 · 이 PC의 Google Drive 연결 확인 필요';
-  return 'PC 저장 중 · Google Drive 연결 미설정';
+  if(s.error)return 'Drive 동기화 오류, PC 원본은 유지됩니다';
+  if(s.state==='written-to-drive-folder')return 'Drive 동기화 폴더에 복사 완료, 클라우드 업로드는 Drive 앱에서 확인';
+  if(s.state==='waiting-for-drive-desktop')return 'PC 저장 중, 이 PC의 Google Drive 연결 확인 필요';
+  return 'PC 저장 중, Google Drive 연결 미설정';
  }
  async function poll(){
   try{
@@ -65,13 +65,196 @@
    $('now-state').textContent=state;for(const b of $('rounds').children)b.disabled=selecting||s.phase==='preparing'||s.active;
    $('new-participant').disabled=s.active||s.phase==='preparing';
    if(s.guard||s.error)$('status').textContent=s.guard||s.error;
-   else if(s.phase==='live')$('status').textContent=s.completed?'회차 종료. 설문과 인터뷰를 마친 뒤 다음 회차를 선택하세요.':s.active?'주행 중 · 내비게이션에서 상황과 대응 확인':s.ready?'준비 완료. 내비게이션에서 출발하세요.':'카메라와 주행 제어 준비 중';
-   $('recording-state').textContent=s.recording?'현재 회차: 참가자 기록 저장 중 · 설문과 UX·주행 신호를 같은 회차에 보관':s.phase==='live'?'현재 회차: 참가자 없는 테스트 · 설문은 실험 DB에 저장되지 않음':'참가자 ID를 등록하고 회차를 선택하면 실험 기록이 저장됩니다.';
+   else if(s.phase==='live')$('status').textContent=s.completed?'회차 종료. 설문과 인터뷰를 마친 뒤 다음 회차를 선택하세요.':s.active?'주행 중, 내비게이션에서 상황과 대응 확인':s.ready?'준비 완료. 내비게이션에서 출발하세요.':'카메라와 주행 제어 준비 중';
+   $('recording-state').textContent=s.recording?'현재 회차: 참가자 기록 저장 중, 설문과 UX와 주행 신호를 같은 회차에 보관':s.phase==='live'?'현재 회차: 참가자 없는 테스트, 설문은 실험 DB에 저장되지 않음':'참가자 ID를 등록하고 회차를 선택하면 실험 기록이 저장됩니다.';
    $('recording-state').dataset.recording=String(s.recording);$('sync-state').textContent=syncText(s.sync||{});
-   $('build-state').textContent='실행 버전 '+s.revision+' · 모션 '+(s.motion_enabled?'ON':'OFF');
+   $('build-state').textContent='실행 버전 '+s.revision+', 모션 '+(s.motion_enabled?'ON':'OFF');
    const v=await get('/api/stt/status',true);$('speech').textContent=v.state==='ready'?'로컬 STT 준비 완료 (한국어, 영어, 중국어)':v.error||'음성 모델 준비 중 또는 대기 중';
   }catch(e){$('status').textContent='실행 서버 연결을 확인해 주세요. '+e.message}
   setTimeout(poll,3000);
  }
  marks();poll();
 })(globalThis);
+
+/* Questionnaire records on the operator's experiment page. */
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id);
+const path='/api/experiment/questionnaires';
+const rounds=$('questionnaire-rounds'),dialog=$('interview-dialog'),fields=$('interview-fields');
+const form=$('interview-form'),status=$('interview-status'),closing=$('closing-interview'),startFinal=$('start-final');
+let dashboard=null,editing=null,saving=false,loading=false;
+const profileName=profile=>profile==='congestion'?'S1 정체':'S2 졸음운전';
+const roundName=round=>profileName(round.profile)+', '+(round.condition==='AI_ON'?'AI O':'AI X');
+
+async function request(body){
+ const response=await fetch(path,body?{
+  method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
+ }:{cache:'no-store'});
+ const data=await response.json();
+ if(!response.ok||data.error)throw Error(data.error||'기록 서버 연결을 확인해 주세요.');
+ return data;
+}
+function updateDashboard(data){
+ const changed=JSON.stringify(dashboard?.trials)!==JSON.stringify(data.trials);
+ if(editing&&editing.owner!==data.owner&&dialog.open)dialog.close();
+ dashboard=data;
+ if(changed){
+  rounds.replaceChildren();
+  for(const round of [...data.trials].reverse()){
+   const button=document.createElement('button');
+   button.type='button';button.className='btn-secondary';
+   button.textContent=roundName(round)+(round.record?' (저장됨)':'');
+   button.onclick=()=>openInterview(round.id);
+   rounds.append(button);
+  }
+ }
+ $('questionnaire-status').textContent=data.trials.length?'완료한 회차를 선택해 인터뷰를 기록하세요.':'주행이 끝나면 해당 회차의 인터뷰를 기록할 수 있어요.';
+ closing.disabled=!data.closing.ready||saving;
+ startFinal.disabled=!data.closing.record||data.final.started||saving;
+ $('open-final').hidden=!(window.HMIDemo&&data.final.started&&!data.final.submitted);
+ $('final-status').textContent=data.final.submitted?'마지막 설문 제출 완료':data.final.started?'태블릿에서 응답 대기 중':data.closing.ready?'녹화 인터뷰를 저장하면 마지막 설문을 시작할 수 있어요.':'모든 본 주행 후 녹화 인터뷰를 열 수 있어요.';
+ if(dialog.open&&editing?.id){
+  const questions=data.trials.find(t=>t.id===editing.id)?.schema.questions;
+  if(questions&&questions.map(q=>q.id).join()!==editing.rows.map(row=>row.question.id).join()){
+   const answers=readAnswers(false);
+   renderFields(questions,answers);
+  }
+ }
+}
+async function refresh(){
+ if(loading||saving)return;
+ loading=true;
+ try{const data=await request();if(!saving)updateDashboard(data)}
+ catch{$('questionnaire-status').textContent='인터뷰 기록을 불러오지 못했어요.'}
+ finally{loading=false}
+}
+
+function rankControl(question,value){
+ const order=Array.isArray(value)?[...value]:[];
+ const group=document.createElement('div');
+ group.id='interview-cards';
+ const buttons=question.options.map(option=>{
+  const button=document.createElement('button');
+  button.type='button';button.className='btn-secondary';
+  const name=document.createElement('span'),rank=document.createElement('strong');
+  name.textContent=option;button.append(name,rank);
+  button.onclick=()=>{
+   const index=order.indexOf(option);
+   if(index===-1)order.push(option);else order.splice(index,1);
+   update();
+  };
+  group.append(button);
+  return {button,rank,option};
+ });
+ function update(){
+  for(const {button,rank,option} of buttons){
+   const position=order.indexOf(option)+1;
+   button.setAttribute('aria-pressed',String(position>0));
+   rank.textContent=position?position+'위':'';
+  }
+ }
+ update();
+ return {element:group,value:()=>[...order]};
+}
+function renderFields(questions,answers){
+ fields.replaceChildren();
+ editing.rows=questions.map(question=>{
+  const field=document.createElement('fieldset'),legend=document.createElement('legend'),id=document.createElement('span');
+  id.className='interview-id';id.textContent=question.id;
+  legend.append(id,document.createTextNode(question.label));field.append(legend);
+  const value=question.trial_id?answers[question.id]?.[question.trial_id]:answers[question.id];
+  if(question.hint||question.trial_id){
+   const hint=document.createElement('p');
+   hint.className='muted';
+   hint.textContent=[question.trial_id?profileName(question.profile):'',question.elapsed_s==null?'':'주행 '+question.elapsed_s+'초',question.hint].filter(Boolean).join(', ');
+   field.append(hint);
+  }
+  let read;
+  if(question.kind==='rank'){
+   const control=rankControl(question,value);
+   field.append(control.element);read=control.value;
+  }else if(question.kind==='yesno'){
+   for(const [option,label] of [['yes','예'],['no','아니오']]){
+    const choice=document.createElement('label'),input=document.createElement('input');
+    input.type='radio';input.name=question.id;input.value=option;input.checked=value===option;
+    choice.append(input,document.createTextNode(label));field.append(choice);
+    input.onchange=updateConditions;
+   }
+   read=()=>field.querySelector('input:checked')?.value;
+  }else if(question.kind==='seconds'){
+   const label=document.createElement('label'),input=document.createElement('input');
+   input.type='number';input.min='0';input.step='any';input.value=value??'';
+   label.append(document.createTextNode('주행 시간(초)'),input);field.append(label);
+   read=()=>input.value===''?undefined:input.valueAsNumber;
+  }else{
+   const input=document.createElement('textarea');
+   input.rows=3;input.maxLength=1000;input.value=value??'';
+   input.setAttribute('aria-label',question.label);field.append(input);
+   read=()=>input.value.trim();
+  }
+  fields.append(field);
+  return {question,field,read};
+ });
+ updateConditions();
+}
+function updateConditions(){
+ const wants=editing.rows.find(row=>row.question.id==='X3a')?.read()==='yes';
+ for(const {question,field} of editing.rows){
+  if(question.when!=='wanted')continue;
+  field.hidden=field.disabled=!wants;
+ }
+}
+function readAnswers(validate=true){
+ const result={};
+ for(const {question,field,read} of editing.rows){
+  if(field.hidden)continue;
+  const value=read();
+  if(value===undefined||value===''||(Array.isArray(value)&&!value.length))continue;
+  if(validate&&question.kind==='rank'&&value.length!==question.options.length)throw Error('카드 3장의 순위를 모두 정해 주세요.');
+  if(question.trial_id)(result[question.id]??={})[question.trial_id]=value;
+  else result[question.id]=value;
+ }
+ return result;
+}
+function openInterview(id=null){
+ const round=dashboard.trials.find(t=>t.id===id);
+ const source=round?{questions:round.schema.questions,record:round.record}:dashboard.closing;
+ editing={owner:dashboard.owner,id,rows:[]};
+ $('interview-title').textContent=round?roundName(round)+' 인터뷰':'녹화 인터뷰';
+ status.textContent='';
+ renderFields(source.questions,source.record?.answers||{});
+ dialog.showModal();
+}
+closing.onclick=()=>openInterview();
+$('close-interview').onclick=()=>dialog.close();
+dialog.addEventListener('close',()=>{editing=null});
+form.onsubmit=async event=>{
+ event.preventDefault();
+ if(!editing||saving)return;
+ const current=editing,submit=form.querySelector('button[type=submit]');
+ saving=true;submit.disabled=true;
+ try{
+  const answers=readAnswers();
+  const data=await request({
+   owner:current.owner,action:current.id?'save-round':'save-closing',trial_id:current.id,answers
+  });
+  saving=false;updateDashboard(data);
+  if(editing===current)status.textContent='저장했어요.';
+ }catch(e){if(editing===current)status.textContent=e.message}
+ finally{saving=false;submit.disabled=false}
+};
+startFinal.onclick=async()=>{
+ if(!dashboard||saving)return;
+ saving=true;startFinal.disabled=true;
+ try{
+  const data=await request({owner:dashboard.owner,action:'start-final'});
+  saving=false;updateDashboard(data);
+ }catch(e){
+  $('final-status').textContent=e.message;
+  startFinal.disabled=false;
+ }finally{saving=false}
+};
+refresh();
+setInterval(refresh,3000);
+})();

@@ -1,26 +1,209 @@
 /* Completed-drive questionnaire and explicit passenger emergency confirmation. */
 (()=>{'use strict';
-let data=null,session=null,pack=null,loading=false,submitted=false,shown=false,timer=null,saving=false,again=false,draft={};
+let data=null,session=null,pack=null,loading=false,roundLoaded=false,timer=null,advanceTimer=null;
+let saving=Promise.resolve(),finalSubmitting=false,finalSeen=null;
 const dialog=document.createElement('dialog');dialog.id='post-drive-survey';dialog.setAttribute('aria-labelledby','post-survey-title');
 dialog.innerHTML='<header><h2 id="post-survey-title">주행 후 설문</h2><button type="button" id="survey-close" aria-label="설문 닫기">×</button></header><p id="survey-context"></p><p id="survey-recording"></p><form id="survey-form"><div id="survey-questions"></div><p id="survey-save" role="status" aria-live="polite"></p><button type="submit" id="survey-submit">설문 제출</button><button type="button" id="survey-next" hidden>다음 회차 선택</button></form>';
 const reopen=document.createElement('button');reopen.id='survey-reopen';reopen.textContent='주행 후 설문 작성';reopen.hidden=true;document.body.append(dialog,reopen);
 const style=document.createElement('style');style.textContent='#post-drive-survey,#emergency-confirm{width:min(760px,94vw);max-height:88vh;overflow:auto;border:0;border-radius:20px;padding:28px;font-family:Pretendard,Arial,sans-serif;font-size:17px;font-weight:600;line-height:1.65;color:#171a20}#post-drive-survey::backdrop,#emergency-confirm::backdrop{background:#12223888}#post-drive-survey header{display:flex;justify-content:space-between;align-items:center}#post-drive-survey fieldset{border:1px solid #dbe3ef;border-radius:12px;margin:20px 0;padding:16px}#post-drive-survey textarea{display:block;width:96%;min-height:78px;font:inherit;border:1px solid #b8c7db;border-radius:8px;margin-top:10px;padding:8px}#post-drive-survey label{display:inline-flex;gap:5px;margin:8px}#post-drive-survey button,#emergency-confirm button,#survey-reopen{font:inherit;padding:12px 18px;border:0;border-radius:10px;background:#3e6ae1;color:white;cursor:pointer;margin:6px}#survey-reopen{position:fixed;right:20px;bottom:22px;z-index:1900}#post-drive-survey h2,#emergency-confirm h2{font-size:28px;font-weight:800;letter-spacing:-.035em}#post-drive-survey legend{font-size:18px;font-weight:750;letter-spacing:-.02em}#post-drive-survey label{font-weight:650}#post-drive-survey textarea{font-weight:550}#survey-recording,#survey-save,#post-drive-survey small{font-weight:500}#post-drive-survey button,#emergency-confirm button,#survey-reopen{font-family:Pretendard,Arial,sans-serif;font-weight:700}#post-drive-survey small{display:block;color:#65748a}#survey-save{min-height:24px}#survey-progress{display:flex;align-items:center;gap:16px;margin:8px 0 4px;color:#65748a;font-size:16px}#survey-progress i{flex:1;height:8px;border-radius:4px;background:#e6ebf2;overflow:hidden}#survey-progress b{display:block;height:100%;background:#3e6ae1;transition:width .25s}#survey-pager{display:flex;justify-content:space-between;gap:16px;margin-top:8px}#survey-pager button{background:white!important;color:#3e6ae1!important;border:1px solid #c9d6ef!important}#survey-pager button:disabled{opacity:.4}#post-drive-survey.paged fieldset{min-height:220px}#post-drive-survey .interview-only{display:none!important}#emergency-confirm p{font-size:20px;line-height:1.6}#emergency-confirm .emergency-actions{display:flex;gap:16px;margin-top:24px}#emergency-confirm .emergency-actions button{flex:1;min-height:76px;margin:0;font-size:20px}#emergency-no{background:white!important;color:#26354c!important;border:1px solid #c9d3e3!important}#emergency-yes{background:#d93a3a!important}#emergency-toast{position:fixed;left:50%;bottom:160px;transform:translateX(-50%);z-index:2000;margin:0;padding:18px 28px;border-radius:14px;background:#2b1515;color:white;font:700 20px Pretendard,Arial,sans-serif}#emergency-toast[hidden]{display:none}#post-drive-survey [hidden],#survey-reopen[hidden]{display:none!important}#post-drive-survey .scale-ends span+span::before{content:", "}';document.head.append(style);
 const $=id=>document.getElementById(id);
 async function request(path,body){const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});const d=await r.json();if(!r.ok||d.error)throw Error(d.error||'저장하지 못했어요.');return d}
-function collect(){const a={};for(const q of pack.schema.questions){const input=dialog.querySelector('[name="'+q.id+'"]');if(q.kind==='text')a[q.id]=input.value;else{const checked=dialog.querySelector('[name="'+q.id+'"]:checked');if(checked)a[q.id]=checked.value}}return a}
-function render(){const root=$('survey-questions');root.replaceChildren();draft=pack.record?.answers||{};submitted=Boolean(pack.record?.submitted_utc);for(const q of pack.schema.questions){const field=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent=q.label+(q.required?(document.body.classList.contains('passenger-mode')?'':' *'):' (선택)');field.append(legend);if(q.kind==='text'){const input=document.createElement('textarea');input.name=q.id;input.maxLength=1000;input.value=draft[q.id]||'';input.disabled=submitted;input.setAttribute('aria-label',q.label);field.append(input)}else{const vals=q.kind==='notice'?[['yes','예'],['no','아니요'],['unsure','잘 모르겠어요']]:Array.from({length:q.kind==='seven'?7:5},(_,i)=>[String(i+1),String(i+1)]);if(q.kind==='five')vals.push(['na','해당 없음']);for(const [value,label] of vals){const row=document.createElement('label'),input=document.createElement('input');input.type='radio';input.name=q.id;input.value=value;input.checked=String(draft[q.id])===value;input.disabled=submitted;input.required=q.required;row.append(input,document.createTextNode(label));field.append(row)}if(q.kind!=='notice'){const note=document.createElement('small');note.className='scale-ends';const lo=document.createElement('span'),hi=document.createElement('span');lo.textContent='1: '+(q.ends?.[0]||'전혀 그렇지 않음');hi.textContent=(q.kind==='seven'?'7':'5')+': '+(q.ends?.[1]||'매우 그러함');note.append(lo,hi);field.append(note)}}field.dataset.required=String(Boolean(q.required));if(q.kind==='text'&&!q.required&&document.body.classList.contains('passenger-mode'))field.classList.add('interview-only');root.append(field)}$('survey-recording').textContent=pack.recording?'응답은 이 주행의 선택, 실행, 차량 신호와 함께 PC에 저장되고, 설정된 비공개 Drive 폴더에 동기화됩니다.':'참가자 없는 테스트입니다. 응답은 실험 데이터베이스에 저장되지 않습니다.';$('survey-context').textContent=(data?.session?.navigation?.research_event?.title||pack.profile)+' · '+pack.condition;$('survey-submit').hidden=submitted;$('survey-next').hidden=!submitted;$('survey-save').textContent=submitted?(pack.recording?'제출 완료, 주행 기록과 연결해 저장했어요.':'테스트 제출 완료, 실험 데이터베이스에는 저장하지 않아요.'):'필수 척도를 선택해 주세요. 작성 중인 답변은 자동 임시 저장됩니다.';reopen.textContent=submitted?'제출한 설문 보기':'주행 후 설문 작성';pager(0)}
-let step=0;const nav=document.createElement('div');nav.id='survey-pager';nav.innerHTML='<button type="button" id="survey-prev">이전</button><button type="button" id="survey-forward">다음</button>';const progress=document.createElement('div');progress.id='survey-progress';progress.innerHTML='<span></span><i><b></b></i>';
+const isFinal=()=>pack?.scope==='final';
+const submitted=()=>Boolean(pack?.record?.submitted_utc);
+const endpoint=final=>'/api/survey'+(final?'?scope=final':'');
+const form=$('survey-form');
+const nav=document.createElement('div');
+nav.id='survey-pager';
+nav.innerHTML='<button type="button" id="survey-prev">이전</button><button type="button" id="survey-forward">다음</button>';
+const progress=document.createElement('div');
+progress.id='survey-progress';
+progress.innerHTML='<span></span><i><b></b></i>';
+form.prepend(progress);
+$('survey-save').before(nav);
+form.noValidate=true;
+let step=0;
+
+function collect(){
+ const answers={};
+ for(const q of pack.schema.questions){
+  const input=dialog.querySelector(q.kind==='text'?'[name="'+q.id+'"]':'[name="'+q.id+'"]:checked');
+  if(input)answers[q.id]=input.value;
+ }
+ return answers;
+}
+function render(){
+ const root=$('survey-questions'),answers=pack.record?.answers||{},done=submitted();
+ root.replaceChildren();
+ for(const q of pack.schema.questions){
+  const field=document.createElement('fieldset'),legend=document.createElement('legend');
+  legend.textContent=q.label;
+  field.append(legend);
+  field.dataset.id=q.id;
+  field.dataset.required=String(Boolean(q.required));
+  if(q.kind==='text'){
+   const input=document.createElement('textarea');
+   input.name=q.id;input.maxLength=1000;input.value=answers[q.id]||'';
+   input.disabled=done;input.setAttribute('aria-label',q.label);field.append(input);
+   if(!q.required&&document.body.classList.contains('passenger-mode'))field.classList.add('interview-only');
+  }else{
+   let values;
+   if(q.kind==='yesno')values=[['yes','예'],['no','아니오']];
+   else if(q.kind==='notice')values=[['yes','예'],['no','아니요'],['unsure','잘 모르겠어요']];
+   else{
+    values=Array.from({length:q.kind==='seven'?7:5},(_,i)=>[String(i+1),String(i+1)]);
+    if(q.kind==='five'&&!q.audience)values.push(['na','해당 없음']);
+   }
+   for(const [value,label] of values){
+    const row=document.createElement('label'),input=document.createElement('input');
+    input.type='radio';input.name=q.id;input.value=value;
+    input.checked=String(answers[q.id])===value;input.disabled=done;
+    row.append(input,document.createTextNode(label));field.append(row);
+   }
+   if(q.kind==='five'||q.kind==='seven'){
+    const note=document.createElement('small'),lo=document.createElement('span'),hi=document.createElement('span');
+    note.className='scale-ends';
+    lo.textContent='1 '+(q.ends?.[0]||'전혀 그렇지 않음');
+    hi.textContent=(q.kind==='seven'?'7 ':'5 ')+(q.ends?.[1]||'매우 그러함');
+    note.append(lo,hi);field.append(note);
+   }
+  }
+  root.append(field);
+ }
+ $('post-survey-title').textContent=isFinal()?'마지막 설문':'주행 후 설문';
+ dialog.dataset.scope=isFinal()?'final':'round';
+ $('survey-context').textContent=isFinal()?'':[
+  data?.session?.navigation?.research_event?.title||pack.profile,
+  pack.condition==='AI_ON'?'AI O':'AI X'
+ ].filter(Boolean).join(', ');
+ $('survey-recording').textContent=pack.recording?'':'테스트 응답입니다.';
+ $('survey-submit').hidden=done;
+ $('survey-next').hidden=!done;
+ $('survey-next').textContent=isFinal()?'마치기':'다음 회차 선택';
+ $('survey-save').textContent=done?'설문을 제출했어요.':'';
+ reopen.textContent=isFinal()?'마지막 설문':done?'제출한 설문 보기':'주행 후 설문 작성';
+ pager(0);
+}
 function steps(){return [...$('survey-questions').children].filter(f=>!f.classList.contains('interview-only'))}
-function answered(f){return f.dataset.required!=='true'||Boolean(f.querySelector('input:checked'))||Boolean(f.querySelector('textarea')?.value.trim())}
-function pager(to){const list=steps(),paged=document.body.classList.contains('passenger-mode')&&!submitted&&list.length>1;dialog.classList.toggle('paged',paged);if(!nav.isConnected){$('survey-form').prepend(progress);$('survey-save').before(nav)}nav.hidden=progress.hidden=!paged;if(!paged){for(const f of list)f.hidden=false;return}step=Math.max(0,Math.min(list.length-1,to));list.forEach((f,i)=>f.hidden=i!==step);progress.querySelector('span').textContent=(step+1)+' / '+list.length;progress.querySelector('b').style.width=((step+1)/list.length*100)+'%';$('survey-prev').disabled=step===0;const last=step===list.length-1;$('survey-forward').hidden=last;$('survey-submit').hidden=submitted||!last}
-nav.onclick=e=>{const b=e.target.closest('button');if(!b)return;const list=steps();if(b.id==='survey-prev')pager(step-1);else if(answered(list[step]))pager(step+1);else $('survey-save').textContent='답을 하나 골라 주세요.'};
-$('survey-questions').addEventListener('change',e=>{if(e.target.type==='radio'&&dialog.classList.contains('paged')){const list=steps();if(list[step]?.contains(e.target)&&step<list.length-1)setTimeout(()=>pager(step+1),260)}});
-async function load(open=false){if(loading||!session)return;loading=true;const sid=session;try{const p=await request('/api/survey');if(sid!==session||p.session_id!==sid)return;pack=p;if(!p.required){submitted=true;return}render();reopen.hidden=false;if(open&&!dialog.open){dialog.showModal();shown=true}}catch(e){$('survey-save').textContent=e.message;reopen.hidden=false}finally{loading=false}}
-async function persist(final=false){if(!pack||submitted)return true;if(saving){if(!final){again=true;return false}return false}saving=true;clearTimeout(timer);const sid=session,a=collect();$('survey-submit').disabled=true;$('survey-save').textContent=final?'제출 중…':'임시 저장 중…';try{const p=await request('/api/survey',{session_id:sid,answers:a,submit:final});if(session!==sid)return false;pack=p;if(final){render();reopen.textContent='제출한 설문 보기'}else $('survey-save').textContent=pack.recording?'임시 저장 완료':'테스트 임시 저장, 데이터베이스에는 저장하지 않아요.';return true}catch(e){$('survey-save').textContent='저장되지 않았어요: '+e.message;return false}finally{saving=false;$('survey-submit').disabled=false;if(again&&!final){again=false;persist(false)}}}
-$('survey-form').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>persist(false),900)};$('survey-form').onsubmit=async e=>{e.preventDefault();if(dialog.classList.contains('paged')){const miss=steps().findIndex(f=>!answered(f));if(miss>=0){pager(miss);$('survey-save').textContent='답하지 않은 문항이 있어요.';return}}if(!e.target.reportValidity())return;await persist(true)};$('survey-close').onclick=()=>{if(pack&&!submitted)persist(false);dialog.close()};reopen.onclick=()=>load(true);
-$('survey-next').onclick=()=>{if(submitted)location.assign(window.HONGIK_TABLET?'/navigation':data?.experiment?'/experiment':'/')};
-window.HongikSurvey={state:()=>({ready:Boolean(pack)&&!submitted&&!reopen.hidden,open:dialog.open}),require:(options={})=>{if(options.testingReplay&&pack?.recording===false)return false;if(!data?.nurec?.scenario?.completed||data?.experiment?.practice||submitted)return false;load(true);return true}};
-const old=window.CockpitUpdate;window.CockpitUpdate=d=>{old?.(d);data=d;const sid=d.session?.session_id;if(d.nurec?.scenario?.emergency_pending){const depart=document.getElementById('passenger-depart');if(depart)depart.hidden=true}if(sid!==session){session=sid;pack=null;submitted=false;shown=false;loading=false;clearTimeout(timer);if(dialog.open)dialog.close();reopen.hidden=true}if(d.connected&&d.nurec?.scenario?.completed&&!d.experiment?.practice&&!shown&&!loading){shown=true;load(!(document.querySelector('.visualization')&&document.querySelector('.map-panel')))}};
+function answered(field){
+ return field.dataset.required!=='true'||Boolean(field.querySelector('input:checked')||field.querySelector('textarea')?.value.trim());
+}
+function pager(to){
+ clearTimeout(advanceTimer);
+ const list=steps(),paged=list.length>1&&(document.body.classList.contains('passenger-mode')||isFinal());
+ dialog.classList.toggle('paged',paged);
+ progress.hidden=nav.hidden=!paged;
+ if(!paged){for(const field of list)field.hidden=false;return}
+ step=Math.max(0,Math.min(list.length-1,to));
+ list.forEach((field,index)=>field.hidden=index!==step);
+ progress.querySelector('span').textContent=(step+1)+' / '+list.length;
+ progress.querySelector('b').style.width=((step+1)/list.length*100)+'%';
+ $('survey-prev').disabled=step===0;
+ const last=step===list.length-1;
+ $('survey-forward').hidden=last;
+ $('survey-submit').hidden=submitted()||!last;
+}
+nav.onclick=e=>{
+ const button=e.target.closest('button');
+ if(!button)return;
+ if(button.id==='survey-prev')pager(step-1);
+ else if(answered(steps()[step]))pager(step+1);
+ else $('survey-save').textContent='답을 하나 골라 주세요.';
+};
+$('survey-questions').addEventListener('change',e=>{
+ const list=steps();
+ if(e.target.type!=='radio'||!dialog.classList.contains('paged')||!list[step]?.contains(e.target)||step>=list.length-1)return;
+ clearTimeout(advanceTimer);
+ advanceTimer=setTimeout(()=>pager(step+1),260);
+});
+function openDialog(){if(!dialog.open)dialog.showModal()}
+async function loadRound(open=false){
+ if(loading||!session||isFinal())return;
+ loading=true;
+ const sid=session;
+ try{
+  const result=await request(endpoint(false));
+  if(sid!==session||result.session_id!==sid||isFinal())return;
+  pack=result;roundLoaded=true;
+  if(!result.required)return;
+  render();reopen.hidden=false;
+  if(open)openDialog();
+ }catch(e){$('survey-save').textContent=e.message}
+ finally{loading=false}
+}
+function persist(submit=false){
+ if(!pack||submitted()||finalSubmitting)return;
+ clearTimeout(timer);
+ const sid=pack.session_id,final=isFinal(),answers=collect();
+ if(submit){finalSubmitting=true;$('survey-submit').disabled=true;$('survey-save').textContent='제출 중…'}
+ saving=saving.then(async()=>{
+  try{
+   const result=await request(endpoint(final),{session_id:sid,answers,submit});
+   if(pack?.session_id!==sid)return;
+   pack=result;
+   if(submit)render();
+   else if(!finalSubmitting)$('survey-save').textContent='임시 저장 완료';
+  }catch(e){if(pack?.session_id===sid)$('survey-save').textContent='저장되지 않았어요. '+e.message}
+  finally{if(submit){finalSubmitting=false;$('survey-submit').disabled=false}}
+ });
+ return saving;
+}
+form.oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>persist(),900)};
+form.onsubmit=e=>{
+ e.preventDefault();
+ const missing=steps().findIndex(field=>!answered(field));
+ if(missing>=0){
+  pager(missing);
+  $('survey-save').textContent='답하지 않은 문항이 있어요.';
+  return;
+ }
+ persist(true);
+};
+function closeDialog(){if(!submitted())persist();if(dialog.open)dialog.close()}
+$('survey-close').onclick=closeDialog;
+dialog.addEventListener('cancel',e=>{e.preventDefault();closeDialog()});
+reopen.onclick=()=>{if(pack?.required)openDialog();else loadRound(true)};
+$('survey-next').onclick=()=>{
+ if(!submitted())return;
+ if(isFinal()&&window.HONGIK_TABLET){reopen.hidden=true;dialog.close();return}
+ location.assign(window.HONGIK_TABLET?'/navigation':data?.experiment?'/experiment':'/');
+};
+window.HongikSurvey={
+ state:()=>({ready:Boolean(pack?.required)&&!isFinal()&&!submitted(),open:dialog.open}),
+ require:(options={})=>{
+  if(options.testingReplay&&pack?.recording===false)return false;
+  if(!data?.nurec?.scenario?.completed||data?.experiment?.practice||submitted())return false;
+  if(pack?.required)openDialog();else loadRound(true);
+  return true;
+ }
+};
+async function checkFinal(){
+ if(!data?.experiment||!data.nurec?.scenario?.completed||(!data.experiment.practice&&(!roundLoaded||!submitted())))return;
+ try{
+  const result=await request(endpoint(true));
+  if(!result.required||result.record?.submitted_utc||result.session_id===finalSeen||!data?.nurec?.scenario?.completed)return;
+  finalSeen=result.session_id;pack=result;
+  render();reopen.hidden=false;openDialog();
+ }catch{/* The live server may not have the final survey endpoint yet. */}
+}
+setInterval(checkFinal,1800);
+const old=window.CockpitUpdate;
+window.CockpitUpdate=d=>{
+ old?.(d);data=d;
+ const sid=d.session?.session_id;
+ if(d.nurec?.scenario?.emergency_pending){
+  const depart=document.getElementById('passenger-depart');
+  if(depart)depart.hidden=true;
+ }
+ if(sid!==session){
+  session=sid;pack=null;roundLoaded=false;finalSeen=null;
+  clearTimeout(timer);clearTimeout(advanceTimer);
+  if(dialog.open)dialog.close();
+  reopen.hidden=true;
+ }
+ if(d.connected&&d.nurec?.scenario?.completed&&!d.experiment?.practice&&!roundLoaded){
+  loadRound(!(document.querySelector('.visualization')&&document.querySelector('.map-panel')));
+ }
+};
 const emergency=document.createElement('dialog');emergency.id='emergency-confirm';emergency.innerHTML='<h2>비상 정지할까요?</h2><p>차가 바로 감속해 멈추고 이번 회차가 끝나요. 다음에는 버튼을 1초 누르고 있으면 바로 멈춰요.</p><div class="emergency-actions"><button id="emergency-no" type="button">계속 주행</button><button id="emergency-yes" type="button">비상 정지</button></div><p id="emergency-message" role="status"></p>';document.body.append(emergency);let emergencySession=null;
 let holdTimer=0,held=false;const toast=document.createElement('p');toast.id='emergency-toast';toast.setAttribute('role','status');toast.hidden=true;document.body.append(toast);
 function holdEnd(){clearTimeout(holdTimer);document.getElementById('emergency-stop')?.classList.remove('holding')}
