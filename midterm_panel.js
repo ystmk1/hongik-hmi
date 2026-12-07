@@ -263,10 +263,10 @@ async function revealOptions(){
  if(!dialogReady||busy){explanationFinished=true;return}
  stopSpeech();phase='options';render();await prepareOptions();
 }
-function hidePanel(){if(dialog.hidden)return;clearFixedCountdown();clearTimeout(explanationTimer);stopSpeech();generation++;dialog.hidden=true;dialog.removeAttribute('data-help-receipt');phase='options';selected=null;busy=false;opening=false;dialogReady=false;optionsReady=false;launch.setAttribute('aria-expanded','false');render()}
+function hidePanel(){clearTimeout(helpReturnTimer);if(dialog.hidden)return;clearFixedCountdown();clearTimeout(explanationTimer);stopSpeech();generation++;dialog.hidden=true;dialog.removeAttribute('data-help-receipt');phase='options';selected=null;busy=false;opening=false;dialogReady=false;optionsReady=false;launch.setAttribute('aria-expanded','false');render()}
 window.HongikPanel={hide:hidePanel,isOpen:()=>!dialog.hidden};
 function close(){
- clearTimeout(explanationTimer);
+ clearTimeout(explanationTimer);clearTimeout(helpReturnTimer);
  if(dialog.hidden)return;
  stopSpeech();
  if(event?.study?.cancellable)record('study_cancel_pending',{reason:'explicit close'});
@@ -379,11 +379,25 @@ async function execute(){
   if(!valid())return;
   if(result?.accepted!==true)throw Error('차량 응답을 확인하지 못했습니다. 현재 상태를 확인해 주세요.');
   phase='result';selected=null;optionsReady=false;
-  if(help){dialog.setAttribute('data-help-receipt','');dialog.hidden=false}
+  if(help){dialog.setAttribute('data-help-receipt','');dialog.hidden=false;scheduleHelpReturn()}
   localFeedback=help?'':requestedLabel+' · '+(result.message||'요청을 받았어요.');
   feedbackBaseline=event.feedback||'';
  }catch(error){if(valid()){phase='options';selected=null;if(help)dialog.hidden=false;showError(error)}}
  finally{if(valid()){busy=false;render()}}
+}
+// The help call resolves nothing in the study, so the receipt only stays up for a moment
+// and then the passenger is put back on the situation (or the home view when none is active).
+var HELP_RECEIPT_MS=6000,helpReturnTimer=null;
+function scheduleHelpReturn(){
+ clearTimeout(helpReturnTimer);
+ helpReturnTimer=setTimeout(()=>{
+  if(dialog.hidden||!dialog.hasAttribute('data-help-receipt'))return;
+  const active=Boolean(event?.active)&&!event.pending;
+  record('study_help_receipt_return',{auto:true,to:active?'situation':'home'});
+  if(!active){hidePanel();return}
+  dialog.removeAttribute('data-help-receipt');phase='options';selected=null;localFeedback='';dialogReady=true;optionsReady=false;
+  render();prepareOptions();
+ },HELP_RECEIPT_MS);
 }
 function fixedRequest(action,label){
  if(busy||!event||event.pending)return;
