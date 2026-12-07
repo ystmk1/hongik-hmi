@@ -382,7 +382,7 @@ async function execute(){
   if(help){dialog.setAttribute('data-help-receipt','');dialog.hidden=false;scheduleHelpReturn()}
   localFeedback=help?'':requestedLabel+' · '+(result.message||'요청을 받았어요.');
   feedbackBaseline=event.feedback||'';
- }catch(error){if(valid()){phase='options';selected=null;if(help)dialog.hidden=false;showError(error)}}
+ }catch(error){if(action==='study_fixed_stop')fixedStopSent=null;if(valid()){phase='options';selected=null;if(help)dialog.hidden=false;showError(error)}}
  finally{if(valid()){busy=false;render()}}
 }
 // The help call resolves nothing in the study, so the receipt only stays up for a moment
@@ -403,9 +403,24 @@ function fixedRequest(action,label){
  if(busy||!event||event.pending)return;
  selected={action,label,fixed:true};phase='confirm';dialogReady=true;optionsReady=false;
  if(action==='study_fixed_stop'){
+  fixedStopSent={session:session?.session_id,at:performance.now(),queued:false};
   dialog.removeAttribute('data-help-receipt');dialog.hidden=false;endingDismissed=true;render();
  }
  execute();
+}
+// The lab server (midterm_study.schedule) holds a fixed stop in 'queued' until its acknowledgement voice
+// ends (3 to 15 s), and the panel would draw that wait as a second countdown under the 3 s ring the
+// passenger already sat through. The stop is shown as running from the moment the ring ends instead.
+// Only the stop sent from the ring is folded; a stop typed or spoken in the request box keeps its wait.
+let fixedStopSent=null;
+function foldFixedStop(next,sessionId){
+ const sent=fixedStopSent;if(!sent)return;
+ const st=next?.study;
+ if(sent.session!==sessionId||(!sent.queued&&performance.now()-sent.at>5000)){fixedStopSent=null;return}
+ if(st?.action!=='safe_stop'||st.phase!=='queued'){if(sent.queued||(st?.phase&&!['idle','queued'].includes(st.phase)))fixedStopSent=null;return}
+ sent.queued=true;
+ next.study={...st,phase:'applying',countdown_s:null};
+ if(!next.outcome?.phase||next.outcome.phase==='idle')next.outcome={...(next.outcome||{}),action:'safe_stop',phase:'applying'};
 }
 $('research-fixed-help').onclick=()=>beginFixedCountdown('study_fixed_help');$('research-fixed-stop').onclick=()=>beginFixedCountdown('study_fixed_stop');
 // During the 3 s countdown "그냥 둘게요" is the undo: the pending choice is cancelled (logged like the old undo button), then keep-as-is runs as usual.
@@ -451,6 +466,7 @@ window.addEventListener?.('hongik-feedback-speaking',stopSpeech);
 window.CockpitUpdate=data=>{
  previous?.(data);
  const next=data.session?.navigation?.research_event;
+ foldFixedStop(next,data.session?.session_id);
  const live=Boolean(next&&data.connected&&['ready','running'].includes(data.session?.stage));
  linkLive=live;
  if(!live)clearFixedCountdown();
