@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
+  <title>데모용 연결 QR 자리 표시</title>
+  <rect width="192" height="192" fill="#fff"/>
+  <g fill="none" stroke="#202630" stroke-width="8">
+    <rect x="16" y="16" width="44" height="44"/>
+    <rect x="132" y="16" width="44" height="44"/>
+    <rect x="16" y="132" width="44" height="44"/>
+  </g>
+  <g fill="#202630">
+    <rect x="30" y="30" width="16" height="16"/>
+    <rect x="146" y="30" width="16" height="16"/>
+    <rect x="30" y="146" width="16" height="16"/>
+  </g>
+  <text x="96" y="92" text-anchor="middle" font-family="Pretendard, Arial, sans-serif" font-size="17" font-weight="700" fill="#202630">데모</text>
+  <text x="96" y="114" text-anchor="middle" font-family="Pretendard, Arial, sans-serif" font-size="12" fill="#7a8492">실험실 PC에서 실제 QR</text>
+</svg>

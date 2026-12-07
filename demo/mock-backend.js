@@ -726,7 +726,10 @@ async function route(url,init){
  if(method==='POST'){
   try{
    if(path==='/api/select'){const lang=['ko','en','zh'].includes(body.language)?body.language:'ko';if(sim.phase==='preparing')throw Error('시나리오를 준비하고 있어요.');
-    if('experiment_index' in body){const spec=experimentSpec(body.experiment_index,body.option_order);prepare(spec.profile,'B','midterm',lang,spec);sim.openNav=!!body.open_navigation;saveSim();return json({accepted:true})}
+    if('experiment_index' in body){const spec=experimentSpec(body.experiment_index,body.option_order);
+     // native_carla keeps the participant language and the voice output (PC speaker or tablet) with the round
+     const output=body.voice_output??'pc';if(!['pc','tablet'].includes(output))throw Error('Invalid participant language or audio output');
+     spec.language=lang;spec.voice_output=output;prepare(spec.profile,'B','midterm',lang,spec);sim.openNav=!!body.open_navigation;saveSim();return json({accepted:true})}
     if(!PROFILES[body.profile])throw Error('시나리오를 선택해 주세요.');
     prepare(body.profile,body.condition||'B',body.presentation||'midterm',lang);sim.openNav=!!body.open_navigation;saveSim();return json({accepted:true})}
    if(path==='/api/participant/clear'){if(live()&&sim.elapsed>0&&!sim.completed)throw Error('현재 주행이 끝난 뒤 변경해 주세요.');records.current=null;testRecords={trials:[],events:[],surveys:{}};saveTestRecords();saveRecords();return json({participant:null})}
@@ -752,9 +755,20 @@ async function route(url,init){
  }
  return null;
 }
+// mobile_gateway.py on the lab PC (port 8776) hands out the tablet pairing code that /experiment shows.
+// The demo answers with a fixed address and a six digit code that renews every five minutes.
+const PAIRING='http://127.0.0.1:8776';
+function pairingState(){
+ const period=300,expires=(Math.floor(Date.now()/1000/period)+1)*period;
+ return {address:'192.168.0.20',pin:String(100000+(expires*7919)%900000),expires,paired:false,push_enabled:false,push_error:null};
+}
+// connection_pairing.js points the QR <img> at the gateway; show a placeholder instead of a request that cannot work here.
+{const desc=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');
+ Object.defineProperty(HTMLImageElement.prototype,'src',{...desc,set(value){desc.set.call(this,String(value).startsWith(PAIRING+'/qr.png')?'/demo/pairing-qr.svg':value)}});}
 const OURS=/^\/(?:state|control|api\/|admin\/api\/)/;
 window.fetch=async(input,init)=>{
  const url=new URL(typeof input==='string'||input instanceof URL?input:input.url,location.href);
+ if(url.origin===PAIRING&&url.pathname==='/pc/state')return json(pairingState());
  if(url.origin===location.origin&&OURS.test(url.pathname)){
   if(input instanceof Request&&!init)init={method:input.method,body:input.method==='POST'?await input.clone().text():undefined};
   const answer=await route(url,init);if(answer)return answer;
