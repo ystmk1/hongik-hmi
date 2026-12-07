@@ -771,7 +771,7 @@ function update(d){
   if(helpReceipt)pv.dataset.ko='off';else delete pv.dataset.ko;
   if(progress){const o=ev?.outcome||{};
    $('prog-title').textContent=helpReceipt?'고객센터에 연결 요청을 보냈어요':'요청을 확인했어요';
-   $('prog-request').textContent=helpReceipt?'상담원 연결까지 시간이 조금 걸려요':(ev?.options||[]).find(x=>x.action==='study_'+act)?.label||window.HongikRequestName?.(act)||'';
+   $('prog-request').textContent=helpReceipt?'실험 중에는 실제로 연결되지 않아요':(ev?.options||[]).find(x=>x.action==='study_'+act)?.label||window.HongikRequestName?.(act)||'';
    const situation=helpReceipt?(ev?.active?ev.headline||ev.title||'':''):ev?.headline||ev?.title||'';
    $('prog-situation-label').hidden=$('prog-situation').hidden=helpReceipt&&!situation;
    $('prog-situation').textContent=situation;
