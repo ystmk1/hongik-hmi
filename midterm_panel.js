@@ -238,7 +238,7 @@ function render(){
  for(const button of $('research-options').children)button.disabled=button.dataset.unavailable==='true'||busy||!optionsReady||Boolean(event.pending)||!event.active;
 }
 async function prepareOptions(){
- if(opening||busy||!dialogReady||optionsReady||dialog.hidden||!event?.active||event.pending||phase==='explanation')return;
+ if(opening||busy||!dialogReady||optionsReady||dialog.hidden||dialog.hasAttribute('data-help-receipt')||!event?.active||event.pending||phase==='explanation')return;
  const token=generation;opening=true;busy=true;render();
  try{await post('study_options',{options_visible:true});if(isCurrent(token))optionsReady=true}
  catch(error){if(isCurrent(token))showError(error)}
@@ -293,6 +293,7 @@ async function choose(option){
 const COUNTDOWN_S=3;
 function renderFixedCountdown(){
  const pending=countdown?.option.fixed?countdown:null;
+ if(!pending&&fixedPrompt.classList.contains('fx-leave'))return;
  const wasOpen=!fixedPrompt.hidden;
  const restoreFocus=wasOpen&&fixedPrompt.contains(document.activeElement);
  fixedPrompt.hidden=!pending;
@@ -352,6 +353,7 @@ function beginFixedCountdown(action){
   return;
  }
  if(!linkLive||busy||!event||event.pending||scenarioComplete()||root.dataset.fault==='true')return;
+ if(action==='study_fixed_help'){helpFrom=event.active?current?.id:null;helpFromPanel=!dialog.hidden}
  startCountdown({...FIXED_REQUESTS[action],action},generation);
 }
 $('fixed-action-cancel').onclick=undoCountdown;
@@ -379,7 +381,8 @@ async function execute(){
   if(!valid())return;
   if(result?.accepted!==true)throw Error('차량 응답을 확인하지 못했습니다. 현재 상태를 확인해 주세요.');
   phase='result';selected=null;optionsReady=false;
-  if(help){dialog.setAttribute('data-help-receipt','');dialog.hidden=false;scheduleHelpReturn()}
+  if(help&&event?.active&&current?.id!==helpFrom){phase='options';dialogReady=false}
+  else if(help){dialog.setAttribute('data-help-receipt','');dialog.hidden=false;scheduleHelpReturn()}
   localFeedback=help?'':requestedLabel+' · '+(result.message||'요청을 받았어요.');
   feedbackBaseline=event.feedback||'';
  }catch(error){if(action==='study_fixed_stop')fixedStopSent=null;if(valid()){phase='options';selected=null;if(help)dialog.hidden=false;showError(error)}}
@@ -387,14 +390,16 @@ async function execute(){
 }
 // The help call resolves nothing in the study, so the receipt only stays up for a moment
 // and then the passenger is put back on the situation (or the home view when none is active).
-var HELP_RECEIPT_MS=6000,helpReturnTimer=null;
+var HELP_RECEIPT_MS=6000,helpReturnTimer=null,helpFrom=null,helpFromPanel=false,yieldTimer=0;
 function scheduleHelpReturn(){
  clearTimeout(helpReturnTimer);
  helpReturnTimer=setTimeout(()=>{
   if(dialog.hidden||!dialog.hasAttribute('data-help-receipt'))return;
   const active=Boolean(event?.active)&&!event.pending;
-  record('study_help_receipt_return',{auto:true,to:active?'situation':'home'});
-  if(!active){hidePanel();return}
+  record('study_help_receipt_return',{auto:true,to:active?(helpFromPanel?'situation':'alert'):'home'});
+  // Reopening the options needs the panel open on the server (study_open). Only a panel the passenger
+  // opened before asking for support has that; otherwise the situation card is the way back in.
+  if(!active||!helpFromPanel){hidePanel();return}
   dialog.removeAttribute('data-help-receipt');phase='options';selected=null;localFeedback='';dialogReady=true;optionsReady=false;
   render();prepareOptions();
  },HELP_RECEIPT_MS);
@@ -449,8 +454,31 @@ replay.onclick=async()=>{
 };
 $('research-ending-home').onclick=returnToSelection;returnHome.onclick=returnToSelection;
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(countdown?.option.fixed){e.preventDefault();undoCountdown()}else if(!dialog.hidden){e.preventDefault();close()}});
+// A situation that starts while the support window is up (the 3 s ring or the receipt) takes the screen:
+// the window fades out in 0.2 s, then the situation is presented as if nothing had been open.
+// The support request stays sent; a ring that had not finished sends it now instead of dropping it.
+function yieldHelp(){
+ const counting=countdown?.option.fixed&&countdown.option.action==='study_fixed_help';
+ const receipt=!dialog.hidden&&dialog.hasAttribute('data-help-receipt');
+ if(yieldTimer)return true;
+ if(!counting&&!receipt)return false;
+ clearTimeout(helpReturnTimer);
+ if(counting){
+  const left=countdown.left;stopCountdown();fixedPrompt.classList.add('fx-leave');
+  record('study_fixed_help_record',{choice:'study_fixed_help',reason:'situation_started',remaining_s:left});
+ }else{
+  record('study_help_receipt_return',{auto:true,to:'alert',reason:'situation_started'});
+  if(helpFromPanel)record('study_close',{choice:'',phase:'help_receipt',reason:'situation_started'});
+ }
+ document.body.classList.add('help-yield');
+ const done=()=>{yieldTimer=0;document.body.classList.remove('help-yield');fixedPrompt.classList.remove('fx-leave');renderFixedCountdown();
+  if(!dialog.hidden&&dialog.hasAttribute('data-help-receipt'))hidePanel();window.HongikSplitSync?.();notify();prepareOptions()};
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)done();else yieldTimer=setTimeout(done,200);
+ return true;
+}
 function notify(){
  if(event?.active&&seen!==current.id&&document.visibilityState==='visible'){
+  if(yieldHelp())return;
   seen=current.id;unread=dialog.hidden;
   launch.setAttribute('aria-label',window.HongikLocale?.t?.(event.title+' · 눌러서 상황·대응 보기')||event.title);
   launch.title=event.title;
@@ -777,10 +805,11 @@ for(const [key,ok,def] of [['alert',['c','d'],'c'],['motion',['1','2','3'],'2']]
 card.addEventListener('animationend',e=>{if(e.animationName==='sc-out'&&card.classList.contains('sc-out'))leaveDone?.()});
 const calm=matchMedia('(prefers-reduced-motion: reduce)');
 let leaveTimer=0,leaveDone=null;
+window.HongikSplitSync=()=>syncSplit();
 function syncSplit(){
  const shown=id=>{const el=$(id);return Boolean(el)&&!el.hidden};
  const full=!(paneBusy||shown('research-dialog')||shown('passenger-ready')||shown('research-ending')&&!body.classList.contains('post-drive'));
- const aside=full&&!card.hidden;
+ const aside=full&&!card.hidden&&!body.classList.contains('help-yield');
  const wasFull=body.classList.contains('drive-full');
  if(wasFull===full&&body.classList.contains('sc-aside')===aside)return;
  const ready=document.documentElement.classList.contains('hmi-ready');

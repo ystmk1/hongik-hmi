@@ -959,3 +959,8 @@ body.passenger-mode.docked #sc-body:not(#_a):not(#_b):not(#_c):not(#_d){white-sp
    sentence could only wrap at its commas and the situation card put a lone ， on its own line. Chinese breaks normally,
    with strict line-break rules so punctuation never starts a line. */
 html[lang=zh] body.passenger-mode.docked *{word-break:normal!important;line-break:strict}
+/* A situation starting while the support ring or receipt is up: the support window fades out in 0.2 s
+   and the situation card waits for it (midterm_panel.js yieldHelp). Reduced motion skips the wait in JS. */
+body.passenger-mode.docked.help-yield #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f){display:none!important}
+body.help-yield #fixed-action-countdown.fx-leave:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e),body.passenger-mode.docked.help-yield #research-dialog[data-help-receipt]:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d):not(#_e){animation:help-out .2s cubic-bezier(.4,0,1,1) forwards!important;pointer-events:none}
+@keyframes help-out{to{opacity:0}}
