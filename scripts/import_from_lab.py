@@ -49,7 +49,13 @@ print(json.dumps(dict(en=en(),zh=zh(),options=OPTIONS,copy=COPY,classic=dict(nig
     data = json.loads(result.stdout)
     out = HERE / 'demo' / 'data'
     out.mkdir(parents=True, exist_ok=True)
-    for lang in ('en', 'zh'):
+    # Rows in i18n-extra.txt (Korean|English|Chinese) cover copy written here
+    # that the lab catalogs have not picked up yet; they win over the lab text.
+    extra_path = out / 'i18n-extra.txt'
+    extra = [line.split('|') for line in extra_path.read_text(encoding='utf-8').splitlines()
+             if line.strip() and not line.startswith('#')] if extra_path.is_file() else []
+    for column, lang in enumerate(('en', 'zh'), start=1):
+        data[lang]['strings'].update({row[0]: row[column] for row in extra if len(row) == 3})
         (out / f'language-{lang}.json').write_text(json.dumps(data[lang], ensure_ascii=False), encoding='utf-8')
     study_path = out / 'study.json'
     survey = data.get('survey')
