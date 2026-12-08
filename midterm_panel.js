@@ -771,16 +771,35 @@ function setSub(el,text){if(el&&el.dataset.raw!==text){el.dataset.raw=text;el.te
 // A situation alone keeps the full view: its card shows over the road, and 가능한 액션 보기 opens the pane.
 let paneBusy=false;
 const PANE_VIEWS=['research-dialog','passenger-ready','research-ending'];
-// ?alert=a|b|c tries larger situation cards on the full view (midterm_panel.css). Remembered for the tab, ?alert=0 clears it.
-{let v=new URLSearchParams(location.search).get('alert');try{if(v!=null)sessionStorage.setItem('hmi-alert-style',v);else v=sessionStorage.getItem('hmi-alert-style')}catch{}if(['a','b','c'].includes(v))body.dataset.alert=v}
-card.addEventListener('animationend',e=>{if(e.animationName==='sc-swap')card.classList.remove('sc-swap')});
+// ?alert=c|d picks the situation card candidate for the full view, ?motion=1|2|3 the entrance strength of d
+// (midterm_panel.css). Both are remembered for the tab.
+for(const [key,ok,def] of [['alert',['c','d'],'c'],['motion',['1','2','3'],'2']]){let v=new URLSearchParams(location.search).get(key);try{if(v!=null)sessionStorage.setItem('hmi-sc-'+key,v);else v=sessionStorage.getItem('hmi-sc-'+key)}catch{}body.dataset[key]=ok.includes(v)?v:def}
+// sc-swap stays on until the card hides: taking it off would hand the card back to its first-show animation, which replays.
+card.addEventListener('animationend',e=>{if(e.animationName==='sc-c-out'&&card.classList.contains('sc-out'))leaveDone?.()});
+const calm=matchMedia('(prefers-reduced-motion: reduce)');
+let leaveTimer=0,leaveDone=null;
 function syncSplit(){
  const shown=id=>{const el=$(id);return Boolean(el)&&!el.hidden};
  const full=!(paneBusy||shown('research-dialog')||shown('passenger-ready')||shown('research-ending')&&!body.classList.contains('post-drive'));
- if(body.classList.contains('drive-full')===full)return;
+ const aside=full&&!card.hidden;
+ if(card.hidden)card.classList.remove('sc-swap');
+ const wasFull=body.classList.contains('drive-full');
+ if(wasFull===full&&body.classList.contains('sc-aside')===aside)return;
+ const ready=document.documentElement.classList.contains('hmi-ready');
+ body.dataset.move=wasFull!==full?'pane':'card';
  // Before the first frame is shown (hmi-ready) the layout switches without the slide.
- if(document.documentElement.classList.contains('hmi-ready')){body.classList.toggle('drive-full',full);if(body.dataset.alert&&!card.hidden){card.classList.remove('sc-swap');void card.offsetWidth;card.classList.add('sc-swap')}}
- else{body.style.transition='none';body.classList.toggle('drive-full',full);getComputedStyle(body).getPropertyValue('--pane-x');body.style.transition=''}
+ if(!ready)body.style.transition='none';
+ body.classList.toggle('drive-full',full);body.classList.toggle('sc-aside',aside);
+ clearTimeout(leaveTimer);leaveDone=null;card.classList.remove('sc-out');card.style.removeProperty('min-height');
+ if(aside){body.classList.add('sc-big');card.classList.remove('sc-swap')}
+ else if(body.classList.contains('sc-big')){
+  const compact=()=>{clearTimeout(leaveTimer);leaveDone=null;card.style.removeProperty('min-height');body.classList.remove('sc-big');card.classList.remove('sc-out','sc-swap');if(!card.hidden){void card.offsetWidth;card.classList.add('sc-swap')}};
+  // c: the big card fades out where the pane comes in (holding its height, the dialog hides its button at once),
+  // then shows compact in the drive view
+  if(ready&&!card.hidden&&body.dataset.alert==='c'&&!calm.matches){card.style.setProperty('min-height',card.offsetHeight+'px','important');card.classList.add('sc-out');leaveDone=compact;leaveTimer=setTimeout(compact,3000)}
+  else compact();
+ }
+ if(!ready){getComputedStyle(body).getPropertyValue('--pane-x');body.style.transition=''}
 }
 function tick(){now.textContent='현재 시각 '+hhmm(new Date())}tick();setInterval(tick,15000);
 function update(d){
