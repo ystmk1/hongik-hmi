@@ -918,3 +918,8 @@ body.passenger-mode.docked.drive-full[data-alert=c] :is(#sc-title,#sc-body):not(
 body.passenger-mode.docked #situation-card.sc-swap:not([hidden]):not(#_a){animation:sc-swap .32s cubic-bezier(.22,1,.36,1) both!important}
 @keyframes sc-swap{from{opacity:0;transform:translateY(calc(16*var(--px)))}}
 @media(prefers-reduced-motion:reduce){body.passenger-mode.docked #situation-card.sc-swap:not([hidden]):not(#_a){animation:none!important}}
+
+/* Situation card text. ko-typeset's subtitle mode put a <br> in place of the space at its two-line break, and the final
+   frame hides <br> in the card and keeps the line from wrapping, so the two halves ran together (가고,왼쪽) and a longer
+   English sentence ran past the card. The card no longer asks for that <br>; the text wraps on its own, balanced. */
+body.passenger-mode.docked #sc-body:not(#_a):not(#_b):not(#_c):not(#_d){white-space:normal!important;text-wrap:balance;overflow-wrap:break-word}
