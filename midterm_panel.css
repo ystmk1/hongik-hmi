@@ -910,11 +910,11 @@ body.passenger-mode.docked:not(.post-drive) :is(#research-dialog,#research-endin
 @media(prefers-reduced-motion:reduce){body.passenger-mode.docked:not(#_a){transition:none}}
 
 /* Situation card over the full-width view. A situation no longer opens the pane by itself: the card shows over the full
-   drive view and 가능한 액션 보기 opens the pane with the choices (the card then sits compact in the drive view, as before).
+   drive view and 가능한 액션 보기 opens the pane with the choices (the card goes away while the pane is open, see below).
    midterm_panel.js sets body.sc-aside while the card is up on the full view (the road moves out of its way) and
    body.sc-big for the large card layout. Two candidates, ?alert=c (default) or ?alert=d, remembered for the tab:
    c  card on the right, vertically centred, where the pane will open. It slides in from the right while the road moves
-      left; on 가능한 액션 보기 it fades out under the incoming pane and the road carries on to the split position.
+      left; on 가능한 액션 보기 the road carries on to the split position with the pane.
    d  the frame's bottom card at 1.2x, the road lifted so the car sits above it. Entrance strength ?motion=1|2|3. */
 body.passenger-mode.docked #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){left:max(calc(24.49*var(--px)),calc((100% - 769.42*var(--px))/2))!important}
 body.passenger-mode.docked.sc-big #sc-title:not(#_a):not(#_b):not(#_c):not(#_d){left:0!important}
@@ -925,11 +925,9 @@ body.passenger-mode.docked.sc-big[data-alert=c] :is(#sc-title,#sc-body):not(#_a)
 body.passenger-mode.docked.sc-big[data-alert=c] #sc-body:not(#_a):not(#_b):not(#_c):not(#_d){margin-top:calc(14*var(--px))!important;line-height:1.32!important;letter-spacing:-.02em!important}
 body.passenger-mode.docked.sc-big[data-alert=c] #sc-open:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){width:100%!important;margin-top:calc(36*var(--px))!important;border-radius:calc(40*var(--px))!important}
 body.passenger-mode.docked.sc-big[data-alert=c] #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){animation:sc-c-in .6s cubic-bezier(.65,0,.35,1) both!important}
-body.passenger-mode.docked.sc-big[data-alert=c] #situation-card.sc-out:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){animation:sc-c-out .22s cubic-bezier(.4,0,1,1) forwards!important}
 @keyframes sc-c-in{from{opacity:0;transform:translateX(calc(64*var(--px)))}}
-@keyframes sc-c-out{to{opacity:0;transform:translateX(calc(-24*var(--px)))}}
 /* d: every size is the frame's bottom card x1.2 */
-body.passenger-mode.docked.sc-big[data-alert=d] #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){--fs-sc-title:calc(19.2*var(--px));--fs-sc-body:calc(26.23*var(--px));--fs-sc-open:calc(20.99*var(--px));--sc-open-w:calc(335.82*var(--px));--sc-open-h:calc(62.95*var(--px));width:calc(923.3*var(--px))!important;left:calc((100% - 923.3*var(--px))/2)!important;bottom:calc(25.18*var(--px))!important;padding:calc(27.28*var(--px)) calc(24*var(--px)) calc(29.22*var(--px))!important;border-radius:calc(29.39*var(--px))!important;transform-origin:50% 100%}
+body.passenger-mode.docked.sc-big[data-alert=d] #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){--fs-sc-title:calc(19.2*var(--px));--fs-sc-body:calc(26.23*var(--px));--fs-sc-open:calc(20.99*var(--px));--sc-open-w:calc(335.82*var(--px));--sc-open-h:calc(62.95*var(--px));width:calc(923.3*var(--px))!important;left:calc((100vw - 923.3*var(--px))/2)!important;bottom:calc(25.18*var(--px))!important;padding:calc(27.28*var(--px)) calc(24*var(--px)) calc(29.22*var(--px))!important;border-radius:calc(29.39*var(--px))!important;transform-origin:50% 100%}
 body.passenger-mode.docked.sc-big[data-alert=d] #sc-body:not(#_a):not(#_b):not(#_c):not(#_d){margin-top:calc(10.49*var(--px))!important;line-height:calc(38.04*var(--px))!important}
 body.passenger-mode.docked.sc-big[data-alert=d] #sc-open:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){margin-top:calc(23.09*var(--px))!important;border-radius:calc(31.49*var(--px))!important}
 body.passenger-mode.docked.sc-big[data-alert=d][data-motion="1"] #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){animation:sc-d1 .55s both!important}
@@ -941,12 +939,14 @@ body.passenger-mode.docked.sc-big[data-alert=d][data-motion="3"] #situation-card
 @keyframes sc-d2{0%{opacity:0;transform:translateY(calc(170*var(--px))) scale(.86);animation-timing-function:cubic-bezier(.2,.8,.3,1)}45%{opacity:1;transform:translateY(calc(-18*var(--px))) scale(1.05);animation-timing-function:ease-in-out}65%{transform:translateY(calc(6*var(--px))) scale(.98)}82%{transform:translateY(calc(-2*var(--px))) scale(1.01)}100%{opacity:1;transform:none}}
 /* 3 pop past the spot, then a short shake */
 @keyframes sc-d3{0%{opacity:0;transform:translateY(calc(170*var(--px))) scale(.8);animation-timing-function:cubic-bezier(.2,.8,.3,1)}30%{opacity:1;transform:translateY(calc(-20*var(--px))) scale(1.08);animation-timing-function:ease-in-out}42%{transform:none}52%{transform:translateX(calc(-14*var(--px))) rotate(-1deg)}62%{transform:translateX(calc(12*var(--px))) rotate(.8deg)}72%{transform:translateX(calc(-8*var(--px)))}82%{transform:translateX(calc(5*var(--px)))}92%{transform:translateX(calc(-2*var(--px)))}100%{opacity:1;transform:none}}
-/* the card changes size when the pane opens or closes, so it fades in again at the new size */
-body.passenger-mode.docked #situation-card.sc-swap:not([hidden]):not(#_a){animation:sc-swap .32s cubic-bezier(.22,1,.36,1) both!important}
-@keyframes sc-swap{from{opacity:0;transform:translateY(calc(16*var(--px)))}}
+/* The option pane repeats the situation, so the card is not shown while the pane is open (12.08 evening). When the
+   pane comes in, the big card fades out in place (sc-out, both candidates, the pane slides over it); after that it is
+   hidden until the pane closes and the big card enters again. Positions use vw so the card holds still meanwhile. */
+body.passenger-mode.docked.sc-big #situation-card.sc-out:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d):not(#_e){animation:sc-out .22s cubic-bezier(.4,0,1,1) forwards!important}
+@keyframes sc-out{to{opacity:0}}
+body.passenger-mode.docked:not(.drive-full):not(.sc-big) #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d):not(#_e){display:none!important}
 @keyframes sc-fade{from{opacity:0}}
 @media(prefers-reduced-motion:reduce){
- body.passenger-mode.docked #situation-card.sc-swap:not([hidden]):not(#_a){animation:none!important}
  body.passenger-mode.docked.sc-big[data-alert][data-motion] #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d):not(#_e){animation:sc-fade .2s both!important}
 }
 

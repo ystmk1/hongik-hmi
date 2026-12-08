@@ -774,15 +774,13 @@ const PANE_VIEWS=['research-dialog','passenger-ready','research-ending'];
 // ?alert=c|d picks the situation card candidate for the full view, ?motion=1|2|3 the entrance strength of d
 // (midterm_panel.css). Both are remembered for the tab.
 for(const [key,ok,def] of [['alert',['c','d'],'c'],['motion',['1','2','3'],'2']]){let v=new URLSearchParams(location.search).get(key);try{if(v!=null)sessionStorage.setItem('hmi-sc-'+key,v);else v=sessionStorage.getItem('hmi-sc-'+key)}catch{}body.dataset[key]=ok.includes(v)?v:def}
-// sc-swap stays on until the card hides: taking it off would hand the card back to its first-show animation, which replays.
-card.addEventListener('animationend',e=>{if(e.animationName==='sc-c-out'&&card.classList.contains('sc-out'))leaveDone?.()});
+card.addEventListener('animationend',e=>{if(e.animationName==='sc-out'&&card.classList.contains('sc-out'))leaveDone?.()});
 const calm=matchMedia('(prefers-reduced-motion: reduce)');
 let leaveTimer=0,leaveDone=null;
 function syncSplit(){
  const shown=id=>{const el=$(id);return Boolean(el)&&!el.hidden};
  const full=!(paneBusy||shown('research-dialog')||shown('passenger-ready')||shown('research-ending')&&!body.classList.contains('post-drive'));
  const aside=full&&!card.hidden;
- if(card.hidden)card.classList.remove('sc-swap');
  const wasFull=body.classList.contains('drive-full');
  if(wasFull===full&&body.classList.contains('sc-aside')===aside)return;
  const ready=document.documentElement.classList.contains('hmi-ready');
@@ -791,13 +789,14 @@ function syncSplit(){
  if(!ready)body.style.transition='none';
  body.classList.toggle('drive-full',full);body.classList.toggle('sc-aside',aside);
  clearTimeout(leaveTimer);leaveDone=null;card.classList.remove('sc-out');card.style.removeProperty('min-height');
- if(aside){body.classList.add('sc-big');card.classList.remove('sc-swap')}
+ if(aside)body.classList.add('sc-big');
  else if(body.classList.contains('sc-big')){
-  const compact=()=>{clearTimeout(leaveTimer);leaveDone=null;card.style.removeProperty('min-height');body.classList.remove('sc-big');card.classList.remove('sc-out','sc-swap');if(!card.hidden){void card.offsetWidth;card.classList.add('sc-swap')}};
-  // c: the big card fades out where the pane comes in (holding its height, the dialog hides its button at once),
-  // then shows compact in the drive view
-  if(ready&&!card.hidden&&body.dataset.alert==='c'&&!calm.matches){card.style.setProperty('min-height',card.offsetHeight+'px','important');card.classList.add('sc-out');leaveDone=compact;leaveTimer=setTimeout(compact,3000)}
-  else compact();
+  // The pane repeats the situation, so the card leaves as the pane comes in and stays away while it is open
+  // (midterm_panel.css hides it on the split view). It fades out where it is, holding its height because the
+  // dialog hides its button at the same moment; closing the pane brings the big card back with its entrance.
+  const gone=()=>{clearTimeout(leaveTimer);leaveDone=null;card.style.removeProperty('min-height');body.classList.remove('sc-big');card.classList.remove('sc-out')};
+  if(ready&&!card.hidden&&!calm.matches){card.style.setProperty('min-height',card.offsetHeight+'px','important');card.classList.add('sc-out');leaveDone=gone;leaveTimer=setTimeout(gone,3000)}
+  else gone();
  }
  if(!ready){getComputedStyle(body).getPropertyValue('--pane-x');body.style.transition=''}
 }
