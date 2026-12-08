@@ -111,7 +111,7 @@
    lang=value;document.documentElement.lang=lang;if(setupSelect)setupSelect.value=lang;const picker=document.getElementById('hongik-language');if(picker)picker.value=lang;const caption=document.getElementById('hongik-language-caption');if(caption)caption.textContent=lang==='zh'?'语言':lang==='en'?'Language':'언어';
    try{localStorage.setItem('hongik-language',lang)}catch{}
    const url=new URL(location.href);url.searchParams.set('lang',lang);history.replaceState(null,'',url);
-   element(document.body);dispatchEvent(new Event('hongik-language-changed'));
+   restoreBalanced(document.body);element(document.body);dispatchEvent(new Event('hongik-language-changed'));
    document.title=setupSelect?(lang==='zh'?'弘益 DRIVE · 实验设置':lang==='en'?'Hongik DRIVE · Experiment setup':'홍익 DRIVE, 실험 진행'):(lang==='zh'?'弘益 DRIVE · 导航':lang==='en'?'Hongik DRIVE · Navigation':'홍익 DRIVE, 내비게이션');
    return p;
   }).catch(error=>{if(request===languageRequest){ready=previous;if(setupSelect)setupSelect.value=lang;const status=document.getElementById('status');if(status)status.textContent=lang==='zh'?'无法加载语言，请重试。':lang==='en'?'Language could not load. Please retry.':'언어를 불러오지 못했습니다. 다시 선택해 주세요.'}return previous});
@@ -121,9 +121,22 @@
  const attributes=['aria-label','title','alt','placeholder'];
  function textNode(node){
   if(node.nodeType!==3||node.parentElement?.closest('script,style,code,textarea,#tracks,[data-no-translate]'))return;
-  const old=originalTexts.get(node),source=old&&old.output===node.data?old.source:node.data;
+  // ko-typeset swaps spaces for no-break spaces in translated lines too. Compare without them, and leave a
+  // line it already glued alone, or the two observers would keep rewriting each other.
+  const nb=text=>text.replace(/\u00a0/g,' ');
+  const old=originalTexts.get(node),source=old&&nb(old.output)===nb(node.data)?old.source:node.data;
   if(!hasKorean(source))return;
-  const next=t(source);originalTexts.set(node,{source,output:next});if(next!==node.data)node.data=next;
+  const next=t(source);
+  if(nb(next)===nb(node.data)){originalTexts.set(node,{source,output:node.data});sources.set(key(next),source);return}
+  originalTexts.set(node,{source,output:next});node.data=next;sources.set(key(next),source);
+ }
+ // ko-typeset rebuilds a balanced subtitle (data-ko-src) from the translated text, which drops the text node
+ // that held the Korean. On a language change the Korean is found again from that translation.
+ const sources=new Map(),key=text=>text.replace(/\s+/g,' ').trim();
+ function restoreBalanced(root){
+  for(const el of root.querySelectorAll('[data-ko-src]')){
+   const ko=sources.get(key(el.textContent));if(ko&&!hasKorean(el.textContent))el.textContent=ko;
+  }
  }
  function translateAttribute(node,name){
   if(node.closest('[data-no-translate]'))return;

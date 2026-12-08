@@ -8,6 +8,7 @@
     "dev": "node scripts/dev-server.mjs",
     "build": "node scripts/build.mjs",
     "test": "node --test tests/ko-typeset.test.mjs",
+    "check:language": "node scripts/check-language.mjs",
     "import-lab": "python3 scripts/import_from_lab.py ../hongik-carla-hmi",
     "export-lab": "python3 scripts/export_to_lab.py ../hongik-carla-hmi"
   },

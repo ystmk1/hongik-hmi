@@ -124,6 +124,16 @@ test('줄 폭을 넘지 않는다 (한 낱말이 폭보다 긴 경우 제외)', 
   }
 });
 
+// language.js는 번역한 줄을 기억해 두고 언어를 바꿀 때 한국어 원문으로 다시 번역한다. ko-typeset이 영어 줄에도
+// NBSP를 넣기 때문에 language.js는 NBSP를 빼고 비교한다 (npm run check:language가 화면에서 확인).
+test('영어 줄도 NBSP로 묶이고, NBSP를 빼면 원문과 같다', () => {
+  for (const s of ['Experiment setup', 'Choose an available action here', 'Pull over']) {
+    const g = K.glue(s, {lang: 'en'});
+    assert.notEqual(g, s, s);
+    assert.equal(g.replace(/[\u00a0\u202f]/g, ' '), s);
+  }
+});
+
 test('예전 API(bestBreak, glueOrphan(text, opts))도 그대로 동작', () => {
   const words = '나는 그 사실을 전혀 알 수 없었어요'.split(' ');
   assert.equal(K.bestBreak(words, words.map(w => w.length), 1, 16, 1), 3);
