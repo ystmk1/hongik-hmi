@@ -130,12 +130,14 @@
   if(nb(next)===nb(node.data)){originalTexts.set(node,{source,output:node.data});sources.set(key(next),source);return}
   originalTexts.set(node,{source,output:next});node.data=next;sources.set(key(next),source);
  }
- // ko-typeset rebuilds a balanced subtitle (data-ko-src) from the translated text, which drops the text node
- // that held the Korean. On a language change the Korean is found again from that translation.
+ // ko-typeset splits a balanced subtitle (data-ko-src) into one text node per line, so a line is no longer a
+ // whole sentence to translate. On a language change the subtitle is put back as one node first: the Korean
+ // in data-ko-src, or, when it was built from a translation, the Korean that translation came from.
  const sources=new Map(),key=text=>text.replace(/\s+/g,' ').trim();
  function restoreBalanced(root){
   for(const el of root.querySelectorAll('[data-ko-src]')){
-   const ko=sources.get(key(el.textContent));if(ko&&!hasKorean(el.textContent))el.textContent=ko;
+   const src=el.getAttribute('data-ko-src'),ko=hasKorean(src)?src:sources.get(key(el.textContent));
+   if(ko)el.textContent=ko;
   }
  }
  function translateAttribute(node,name){
@@ -157,7 +159,7 @@
   if(setupSelect){
    setupSelect.value=lang;setupSelect.onchange=()=>changeSetupLanguage(setupSelect.value);
    ready.then(()=>{
-    element(document.body);document.title=t('홍익 DRIVE, 실험 진행');dispatchEvent(new Event('hongik-language-changed'));
+    restoreBalanced(document.body);element(document.body);document.title=t('홍익 DRIVE, 실험 진행');dispatchEvent(new Event('hongik-language-changed'));
     new MutationObserver(records=>{for(const record of records){if(record.type==='characterData')textNode(record.target);else if(record.type==='attributes')translateAttribute(record.target,record.attributeName);else for(const node of record.addedNodes)element(node)}}).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:attributes});
    });
    return;
@@ -168,7 +170,7 @@
   const label=document.createElement('label');label.className='hongik-language-picker';label.style.cssText='display:inline-flex;align-items:center;gap:7px;font:500 12px inherit;margin:6px 10px;vertical-align:middle';
   const caption=document.createElement('span');caption.id='hongik-language-caption';caption.textContent=lang==='zh'?'语言':lang==='en'?'Language':'언어';const select=document.createElement('select');select.id='hongik-language';select.setAttribute('aria-label','Language');select.style.cssText='font:inherit;border:1px solid #dce3ed;border-radius:8px;background:white;color:#34435a;padding:6px 8px';select.innerHTML='<option value="ko">한국어</option><option value="en">English</option><option value="zh">中文（简体）</option>';select.value=lang;select.onchange=()=>window.HongikLocale.setLanguage(select.value);label.append(caption,select);if(host.tagName==='MAIN')host.prepend(label);else host.append(label);
   compact.addEventListener('change',()=>{const destination=target();if(destination.tagName==='MAIN')destination.prepend(label);else destination.append(label)});
-  ready.then(()=>{document.title=lang==='zh'?'弘益 DRIVE · 导航':lang==='en'?'Hongik DRIVE · Navigation':'홍익 DRIVE, 내비게이션';element(document.body);new MutationObserver(records=>{for(const r of records){if(r.type==='characterData')textNode(r.target);else if(r.type==='attributes'){translateAttribute(r.target,r.attributeName);}else for(const n of r.addedNodes)element(n)}}).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:attributes});}).catch(()=>{const note=document.createElement('p');note.textContent='English language pack could not load. Please reconnect or choose Korean.';host.append(note)});
+  ready.then(()=>{document.title=lang==='zh'?'弘益 DRIVE · 导航':lang==='en'?'Hongik DRIVE · Navigation':'홍익 DRIVE, 내비게이션';restoreBalanced(document.body);element(document.body);new MutationObserver(records=>{for(const r of records){if(r.type==='characterData')textNode(r.target);else if(r.type==='attributes'){translateAttribute(r.target,r.attributeName);}else for(const n of r.addedNodes)element(n)}}).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:attributes});}).catch(()=>{const note=document.createElement('p');note.textContent='English language pack could not load. Please reconnect or choose Korean.';host.append(note)});
  }
  if(document.readyState==='loading')addEventListener('DOMContentLoaded',init);else init();
 })();
