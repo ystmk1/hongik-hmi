@@ -881,6 +881,9 @@ html:not(.hmi-ready) body{visibility:hidden;animation:hmi-reveal 0s 3s forwards}
    size in every language and stay on one line. The temperature and music block sits in the middle columns, clear of both. */
 body.passenger-mode.docked #footer-stop:not(#_a):not(#_b):not(#_c):not(#_d){width:auto!important;min-width:calc(143.54*var(--px))!important;padding:0 calc(20*var(--px))!important;white-space:nowrap}
 body.passenger-mode.docked #footer-help:not(#_a):not(#_b):not(#_c):not(#_d){width:auto!important;min-width:calc(160.18*var(--px))!important;padding:0 calc(20*var(--px))!important;white-space:nowrap}
+/* English only: Latin letters at the Korean pixel size read smaller (cap height sits below the Hangul syllable box), so
+   Pull over and Support get 1.12x at the same weight 700 to look the same size as 길가에 정차, 고객센터 연결. */
+html[lang=en] body.passenger-mode.docked :is(#footer-stop,#footer-help):not(#_a):not(#_b):not(#_c):not(#_d){font-size:calc(var(--fs-footer-btn)*1.12)!important;font-weight:700!important}
 
 /* Full-width drive view (2026-12-08). When the option pane has nothing to show, the drive view fills the width
    between header and footer; the pane slides in from the right as soon as it has something (ready step, Hongiki's
