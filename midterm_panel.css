@@ -881,3 +881,40 @@ html:not(.hmi-ready) body{visibility:hidden;animation:hmi-reveal 0s 3s forwards}
    size in every language and stay on one line. The temperature and music block sits in the middle columns, clear of both. */
 body.passenger-mode.docked #footer-stop:not(#_a):not(#_b):not(#_c):not(#_d){width:auto!important;min-width:calc(143.54*var(--px))!important;padding:0 calc(20*var(--px))!important;white-space:nowrap}
 body.passenger-mode.docked #footer-help:not(#_a):not(#_b):not(#_c):not(#_d){width:auto!important;min-width:calc(160.18*var(--px))!important;padding:0 calc(20*var(--px))!important;white-space:nowrap}
+
+/* Full-width drive view (2026-12-08). When the option pane has nothing to show, the drive view fills the width
+   between header and footer; the pane slides in from the right as soon as it has something (ready step, Hongiki's
+   options, choice countdown, a running request, help receipt, end summary). midterm_panel.js sets body.drive-full.
+   --pane-x is how far the pane sits past the right edge. #scene keeps the full screen width and stays centred in the
+   drive view, so the WebGL canvas never resizes during the slide (no blank frames) and the car stays in the middle. */
+@property --pane-x{syntax:'<length>';inherits:true;initial-value:0px}
+body.passenger-mode.docked{--pane-x:0px;transition:--pane-x .4s cubic-bezier(.22,1,.36,1)}
+body.passenger-mode.docked.drive-full{--pane-x:60vw}
+body.passenger-mode.docked>main:not(#_a){grid-template-columns:calc(40% + var(--pane-x)) 1fr!important;overflow:clip}
+body.passenger-mode.docked .map-panel{position:absolute;top:0;right:0;bottom:0;width:60%;translate:var(--pane-x) 0}
+body.passenger-mode.docked #scene{inset:0 auto 0 50%;width:100vw;translate:-50% 0}
+body.passenger-mode.docked.drive-full .visualization{border-right-color:transparent}
+body.passenger-mode.docked:not(.post-drive) :is(#research-dialog,#research-ending,#passenger-ready):not([hidden]){translate:var(--pane-x) 0}
+@media(prefers-reduced-motion:reduce){body.passenger-mode.docked{transition:none}}
+
+/* Situation card over the full-width view. A situation no longer opens the pane by itself: the card shows over the full
+   drive view, and 가능한 액션 보기 opens the pane with the choices (the card then sits compact in the drive view, as before).
+   The default card keeps its frame size and stays centred while the view is full, gliding left as the pane comes in.
+   ?alert=a|b|c (remembered for the tab) tries larger cards for the full view: a bottom left, b centre with the road dimmed,
+   c on the right where the pane will open. */
+body.passenger-mode.docked #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){left:max(calc(24.49*var(--px)),calc((100% - 769.42*var(--px))/2))!important}
+body.passenger-mode.docked.drive-full[data-alert] #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){width:var(--sc-w)!important;padding:var(--sc-pad)!important;border-radius:calc(32*var(--px))!important;--fs-sc-title:calc(22*var(--px));--sc-gap:calc(12*var(--px));--sc-lh:1.35}
+body.passenger-mode.docked.drive-full[data-alert] #sc-title:not(#_a):not(#_b):not(#_c):not(#_d){left:0!important}
+body.passenger-mode.docked.drive-full[data-alert] #sc-body:not(#_a):not(#_b):not(#_c):not(#_d){margin-top:var(--sc-gap)!important;line-height:var(--sc-lh)!important;letter-spacing:-.02em!important;white-space:normal!important;text-wrap:balance}
+body.passenger-mode.docked.drive-full[data-alert] #sc-open:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){margin-top:calc(32*var(--px))!important;border-radius:calc(var(--sc-open-h)/2)!important}
+/* a: same corner as the split frame (bottom left), larger, clear of the car in the middle */
+body.passenger-mode.docked.drive-full[data-alert=a] #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){--sc-w:calc(860*var(--px));--sc-pad:calc(36*var(--px)) calc(48*var(--px)) calc(40*var(--px));--fs-sc-body:calc(32*var(--px));--fs-sc-open:calc(24*var(--px));--sc-open-w:calc(400*var(--px));--sc-open-h:calc(76*var(--px));left:calc(24.49*var(--px))!important;bottom:calc(24*var(--px))!important}
+/* b: centre of the drive view, road dimmed around it */
+body.passenger-mode.docked.drive-full[data-alert=b] #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){--sc-w:calc(1040*var(--px));--sc-pad:calc(52*var(--px)) calc(64*var(--px)) calc(52*var(--px));--fs-sc-title:calc(24*var(--px));--sc-gap:calc(16*var(--px));--sc-lh:1.3;--fs-sc-body:calc(40*var(--px));--fs-sc-open:calc(26*var(--px));--sc-open-w:calc(460*var(--px));--sc-open-h:calc(84*var(--px));left:calc((100% - var(--sc-w))/2)!important;top:0!important;bottom:0!important;height:fit-content!important;margin:auto 0!important;background:rgba(255,255,255,.9)!important;box-shadow:0 0 0 200vmax rgba(15,23,42,.18),0 calc(24*var(--px)) calc(64*var(--px)) rgba(15,23,42,.18)!important}
+/* c: right side, where the option pane slides in when the card is tapped */
+body.passenger-mode.docked.drive-full[data-alert=c] #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){--sc-w:calc(600*var(--px));--sc-pad:calc(44*var(--px)) calc(44*var(--px)) calc(44*var(--px));--fs-sc-body:calc(36*var(--px));--fs-sc-open:calc(24*var(--px));--sc-open-w:100%;--sc-open-h:calc(80*var(--px));left:auto!important;right:calc(48*var(--px))!important;top:0!important;bottom:0!important;height:fit-content!important;margin:auto 0!important;align-items:flex-start!important}
+body.passenger-mode.docked.drive-full[data-alert=c] :is(#sc-title,#sc-body):not(#_a):not(#_b):not(#_c):not(#_d){text-align:left!important}
+/* the card changes size when the pane opens or closes, so it fades in again at the new size */
+body.passenger-mode.docked #situation-card.sc-swap:not([hidden]):not(#_a){animation:sc-swap .32s cubic-bezier(.22,1,.36,1) both!important}
+@keyframes sc-swap{from{opacity:0;transform:translateY(calc(16*var(--px)))}}
+@media(prefers-reduced-motion:reduce){body.passenger-mode.docked #situation-card.sc-swap:not([hidden]):not(#_a){animation:none!important}}

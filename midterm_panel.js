@@ -765,6 +765,23 @@ document.addEventListener('pointerdown',e=>{if(!np.hidden&&!np.contains(e.target
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!np.hidden)toggleNp(false)});
 addEventListener('resize',()=>{if(!np.hidden)placeNp()});
 function setSub(el,text){if(el&&el.dataset.raw!==text){el.dataset.raw=text;el.textContent=text;requestAnimationFrame(()=>window.KoType?.refresh?.())}}
+// Full-width drive view: the option pane slides in only while it has something to show (ready step, situation,
+// running request, Hongiki's panel, end summary) and slides out when it empties (midterm_panel.css, --pane-x).
+// Dialog changes come from clicks between state polls, so a MutationObserver re-checks them before the next paint.
+// A situation alone keeps the full view: its card shows over the road, and 가능한 액션 보기 opens the pane.
+let paneBusy=false;
+const PANE_VIEWS=['research-dialog','passenger-ready','research-ending'];
+// ?alert=a|b|c tries larger situation cards on the full view (midterm_panel.css). Remembered for the tab, ?alert=0 clears it.
+{let v=new URLSearchParams(location.search).get('alert');try{if(v!=null)sessionStorage.setItem('hmi-alert-style',v);else v=sessionStorage.getItem('hmi-alert-style')}catch{}if(['a','b','c'].includes(v))body.dataset.alert=v}
+card.addEventListener('animationend',e=>{if(e.animationName==='sc-swap')card.classList.remove('sc-swap')});
+function syncSplit(){
+ const shown=id=>{const el=$(id);return Boolean(el)&&!el.hidden};
+ const full=!(paneBusy||shown('research-dialog')||shown('passenger-ready')||shown('research-ending')&&!body.classList.contains('post-drive'));
+ if(body.classList.contains('drive-full')===full)return;
+ // Before the first frame is shown (hmi-ready) the layout switches without the slide.
+ if(document.documentElement.classList.contains('hmi-ready')){body.classList.toggle('drive-full',full);if(body.dataset.alert&&!card.hidden){card.classList.remove('sc-swap');void card.offsetWidth;card.classList.add('sc-swap')}}
+ else{body.style.transition='none';body.classList.toggle('drive-full',full);getComputedStyle(body).getPropertyValue('--pane-x');body.style.transition=''}
+}
 function tick(){now.textContent='현재 시각 '+hhmm(new Date())}tick();setInterval(tick,15000);
 function update(d){
  if(!body.classList.contains('passenger-mode'))return;
@@ -785,6 +802,7 @@ function update(d){
  $('pane-open').hidden=!(active||running)||dialogOpen;
  pane.dataset.covered=String(dialogOpen||waiting||ending||survey);
  if(survey)body.classList.add('post-drive');else if(!ending)body.classList.remove('post-drive');
+ paneBusy=running;syncSplit();
  {const s=window.HongikSurvey?.state?.(),gate=$('survey-gate');if(gate)gate.hidden=!(complete===true&&s?.ready&&!s.open)}
  const lane=$('lane');if(lane&&lane.innerHTML.includes('왼쪽부터'))lane.innerHTML=lane.innerHTML.replace(' · 왼쪽부터','');
  // After a choice runs (applying, 20 s observation, stopping) the pane shows the final 2008:6506 layout.
@@ -818,7 +836,7 @@ function update(d){
  const typing=!document.querySelector('#experiment-request form')?.hidden||!$('experiment-confirm')?.hidden;
  body.classList.toggle('typing',Boolean(typing));
 }
-function install(){body.classList.add('docked');const prev=window.CockpitUpdate;window.CockpitUpdate=d=>{prev?.(d);if(!d?.connected)return;data=d;try{update(d)}catch(e){console.warn('docked layout',e)};requestAnimationFrame(hmiReady)};setTimeout(()=>dispatchEvent(new Event('resize')),100)}
+function install(){body.classList.add('docked');new MutationObserver(list=>{if(body.classList.contains('passenger-mode')&&list.some(m=>PANE_VIEWS.includes(m.target.id)))syncSplit()}).observe(body,{subtree:true,attributes:true,attributeFilter:['hidden']});const prev=window.CockpitUpdate;window.CockpitUpdate=d=>{prev?.(d);if(!d?.connected)return;data=d;try{update(d)}catch(e){console.warn('docked layout',e)};requestAnimationFrame(hmiReady)};setTimeout(()=>dispatchEvent(new Event('resize')),100)}
 // Apply the passenger or operator class and the docked layout as soon as this script runs. The install
 // functions above wait for window load, and until then the old course_ui cockpit used to paint first.
 // midterm_panel.css keeps the page hidden until the first connected state is drawn (or 2 s at most),
