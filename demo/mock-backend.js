@@ -567,9 +567,12 @@ function questionnaires(body){
  const final=data.finalSurveys[owner];
  const active=data.interviewDisplays?.[owner];
  const display=active?.trial_id?{presentation_id:active.presentation_id,trial_id:active.trial_id,question_id:active.question.id,question_trial_id:active.question.trial_id}:null;
+ // questionnaire_flow: a question can go to the tablet only for the trial that just ended and whose survey is in.
+ const current=sim.completed?sim.session:null;
  return {owner,display,trials:trials.map(t=>({
   id:t.id,index:t.experiment_index,profile:t.profile,condition:t.condition,
-  schema:roundSchema(data,t,true,'operator'),record:interviewResponse(data.interviews[t.id])
+  schema:roundSchema(data,t,true,'operator'),record:interviewResponse(data.interviews[t.id]),
+  can_display:Boolean(t.id===current&&data.surveys?.[t.id]?.submitted_utc)
  })),closing:{ready,questions,record:interviewResponse(data.closingInterviews[owner])},
  final:{started:Boolean(final),submitted:Boolean(final&&data.surveys?.[final.session_id]?.submitted_utc)}};
 }
