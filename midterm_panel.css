@@ -954,3 +954,8 @@ body.passenger-mode.docked #situation-card.sc-swap:not([hidden]):not(#_a){animat
    frame hides <br> in the card and keeps the line from wrapping, so the two halves ran together (가고,왼쪽) and a longer
    English sentence ran past the card. The card no longer asks for that <br>; the text wraps on its own, balanced. */
 body.passenger-mode.docked #sc-body:not(#_a):not(#_b):not(#_c):not(#_d){white-space:normal!important;text-wrap:balance;overflow-wrap:break-word}
+
+/* Chinese: word-break:keep-all (set for Korean all over this frame) also forbids breaks between Chinese characters, so a
+   sentence could only wrap at its commas and the situation card put a lone ， on its own line. Chinese breaks normally,
+   with strict line-break rules so punctuation never starts a line. */
+html[lang=zh] body.passenger-mode.docked *{word-break:normal!important;line-break:strict}
